@@ -34,7 +34,7 @@ aiRoutes.post('/chat', async (c) => {
       historyRow ? JSON.parse(historyRow.messages as string).slice(-5) : [];
     messages.push({role:'user', content:query});
     const allKeys = [c.env.GEMINI_API_KEYS, c.env.GEMINI_API_KEY].filter(Boolean).join(',');
-    const system = 'Explain financial concepts clearly using Indian rupees. Do not claim to have searched the web or give current prices, rates or breaking news from memory.';
+    const system = 'Explain financial concepts clearly. Express monetary figures in Indian rupees and measurements in metric units. Do not claim to have searched the web or give current prices, rates or breaking news from memory.';
     const response = needsCurrentPrice(query) ? await verifiedCurrentPrice(query) :
       await callGemini(c.env.AI, [{ role: 'user', content: system }, ...messages], false, allKeys || undefined);
     messages.push({ role: 'assistant', content: response });
@@ -77,7 +77,7 @@ Provide:
 8. **Risk Factors**`;
     const result = await callLlm(
       c.env.AI,
-      'You are a professional financial research analyst. Use Google Search to pull live prices and recent news.',
+      'You are a financial research analyst. Use Indian rupees and metric units for all quoted values. Verify prices with dated sources.',
       prompt,
       { maxTokens: 4096, useSearch: true, geminiKeys: [c.env.GEMINI_API_KEYS, c.env.GEMINI_API_KEY].filter(Boolean).join(',') || undefined },
     );

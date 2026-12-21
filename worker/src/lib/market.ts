@@ -1,3 +1,4 @@
+import { commodityUnits } from './commodity-units';
 import { cacheSet, cacheGet } from './cache';
 import { exchangeRate } from './fx';
 
@@ -231,13 +232,6 @@ interface StockRow {
   fx_at?: string; closed: boolean; unit?: string; history?: {price:number; time:number}[];
 }
 
-const units: Record<string,string> = {
-  'GC=F':'troy oz','SI=F':'troy oz','PL=F':'troy oz','PA=F':'troy oz',
-  'CL=F':'barrel','BZ=F':'barrel','NG=F':'MMBtu','HG=F':'lb',
-  'ZW=F':'bushel','ZC=F':'bushel','ZS=F':'bushel','CC=F':'tonne',
-  'KC=F':'lb','SB=F':'lb','CT=F':'lb','LE=F':'lb','GF=F':'lb',
-};
-
 type Spark = {
   meta: {
     currency:string; regularMarketPrice:number; regularMarketTime:number;
@@ -273,7 +267,9 @@ async function fetchMarketData(symbols: string[], names: Record<string, string> 
     const native = m.currency === 'INR';
     if (!native && (!fx || !['USX','USD'].includes(m.currency))) continue;
     // Yahoo reports agricultural futures in US cents per underlying unit.
-    const mult = native ? 1 : fx!.rate / (m.currency === 'USX' ? 100 : 1);
+    const denominationFactor = native ? 1 : fx!.rate / (m.currency === 'USX' ? 100 : 1);
+    const conversion = commodityUnits[sym];
+    const mult = denominationFactor * (conversion?.factor ?? 1);
     const prev = m.previousClose || m.chartPreviousClose;
     if (!(prev > 0)) continue;
     const price = m.regularMarketPrice;
@@ -282,7 +278,7 @@ async function fetchMarketData(symbols: string[], names: Record<string, string> 
     const clean = sym.replace(/\.(NS|BO)$/, '');
     results.push({
       symbol: clean, name:names[sym] || clean, exchange:m.exchangeName, currency:'INR',
-      unit:units[sym], quoted_at:new Date(m.regularMarketTime*1000).toISOString(),
+      unit:conversion?.unit, quoted_at:new Date(m.regularMarketTime*1000).toISOString(),
       closed:!!session && (now < session.start || now >= session.end),
       fx_at:native ? undefined : new Date(fx!.asOf).toISOString(),
       price:round2(price*mult), price_usd:native ? null : price * mult / fx!.rate,
@@ -311,10 +307,10 @@ export async function getStocks(): Promise<StockRow[]> {
 }
 
 export async function getCommodities(): Promise<StockRow[]> {
-  const cached = cacheGet<StockRow[]>('commodities_default');
+  const cached = cacheGet<StockRow[]>('commodities_metric');
   if (cached) return cached;
   const results = await fetchMarketData(Object.keys(DEFAULT_COMMODITIES), DEFAULT_COMMODITIES);
-  if (results.length) cacheSet('commodities_default', results, 15);
+  if (results.length) cacheSet('commodities_metric', results, 15);
   return results;
 }
 

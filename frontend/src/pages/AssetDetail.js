@@ -182,9 +182,6 @@ const AssetDetail = () => {
             ) : (
               <p className="text-muted-foreground">Quote unavailable</p>
             )}
-            {assetData?.unit === 'troy oz' && <p className="mt-1 text-sm text-muted-foreground">
-              ≈ {rupees(assetData.price * 1000 / 31.1034768)} per kg · Futures equivalent
-            </p>}
             {assetData?.quoted_at && <p className="text-xs text-muted-foreground">{quoteTime(assetData.quoted_at, assetData.closed)} · Yahoo Finance</p>}
           </div>
           <Button onClick={fetchAssetData} variant="outline" size="sm">

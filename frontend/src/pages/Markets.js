@@ -270,7 +270,7 @@ const Markets = () => {
                 <Card key={i} className="glass hover-lift cursor-pointer hover:border-primary/50 transition-all" onClick={() => navigate(`/markets/asset/${c.symbol}?type=commodity`)}>
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between mb-2">
-                      <div><p className="font-bold text-sm">{c.name}</p><p className="text-xs text-muted-foreground">{c.unit}</p></div>
+                      <div><p className="font-bold text-sm">{c.name}</p><p className="text-xs text-muted-foreground">Futures</p></div>
                       <Badge value={c.change_percent} />
                     </div>
                     <p className="text-xl font-mono font-bold mb-1">{rupees(c.price)}{c.unit && <span className="text-xs font-normal"> / {c.unit}</span>}</p>

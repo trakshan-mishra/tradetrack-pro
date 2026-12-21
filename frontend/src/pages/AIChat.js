@@ -12,7 +12,7 @@ const API_BASE = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
 // Quick-fire suggestion chips shown when chat is empty
 const SUGGESTIONS = [
-  { icon: IndianRupee, text: "What's the petrol price in Delhi today?" },
+  { icon: IndianRupee, text: "What’s the diesel price in Bareilly today?" },
   { icon: TrendingUp, text: "Should I invest in SIP or FD right now?" },
   { icon: PiggyBank, text: "How to save tax under Section 80C?" },
   { icon: FileText, text: "Explain NPS vs PPF for retirement" },
@@ -237,7 +237,7 @@ export default function AIChat() {
                     sendMessage();
                   }
                 }}
-                placeholder="Ask about SIP, tax, BTC price, gold rate..."
+                placeholder="Ask about city fuel prices, markets or finance"
                 disabled={sending}
                 className="pr-4 py-3 text-sm rounded-xl border-border/50 bg-muted/30 focus:bg-background transition-colors"
                 autoComplete="off"

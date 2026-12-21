@@ -31,10 +31,10 @@ function Spending({ stats }) {
     <h2>Spending by category</h2>
     <div className="spending-grid">
       <div className="spending-ring" aria-hidden="true" style={total ? { background: 'conic-gradient(' + segments.join(',') + ')' } : {}}>
-        <div><strong>{rows.length ? Math.round(100 * rows[0].amount / total) + '%' : '—'}</strong><span>{rows[0]?.name || 'Expenses'}</span></div>
+        <div><strong>{rows.length ? Math.round(100 * rows[0].amount / total) + '%' : '—'}</strong><span>{rows[0] ? rows[0].name + ' share' : 'Expenses'}</span></div>
       </div>
       {rows.length ? <ul>{rows.map(({name, amount}, i) =>
-        <li key={name}><i style={{background:palette[i]}}/><span>{name}</span><b>{inr(amount)}</b></li>
+        <li key={name}><i style={{background:palette[i]}}/><span>{name} <small className="whitespace-nowrap">· {Math.round(100 * amount / total)}%</small></span><b>{inr(amount)}</b></li>
       )}</ul> : <p className="text-sm text-muted-foreground">{stats ? 'Your first expense will appear here.' : 'No data yet'}</p>}
     </div>
   </section>;
@@ -113,7 +113,7 @@ const fetchDashboardData = async () => {
   }
 
   const cards = [
-    ['Balance', stats?.balance, Wallet, 'balance'],
+    ['Recorded balance', stats?.balance, Wallet, 'balance'],
     ['Income', stats?.total_income, ArrowDownLeft, 'income'],
     ['Expenses', stats?.total_expense, ArrowUpRight, 'expense'],
     ['Transactions', stats?.transaction_count, Receipt, 'activity'],
@@ -136,6 +136,9 @@ const fetchDashboardData = async () => {
             </div>;
           })}
         </section>
+        {stats && <p className="text-xs sm:text-sm text-muted-foreground" data-testid="balance-explanation">
+          <strong>{inr(stats.total_income || 0)}</strong> recorded income − <strong>{inr(stats.total_expense || 0)}</strong> recorded expenses = <strong>{inr(stats.balance || 0)}</strong>.
+        </p>}
         {!demo && <div className="dash-actions">
           <button onClick={() => navigate('/transactions', {state: { add: true }})}><Plus size={17}/>Add transaction</button>
           <button onClick={() => navigate('/portfolio')}><Wallet size={16}/>Portfolio</button>

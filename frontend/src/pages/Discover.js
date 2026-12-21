@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import { useSearchParams } from 'react-router-dom';
 import AppLayout from '../components/layout/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -699,31 +698,37 @@ function IPOSection() {
 }
 
 // ── Main Page ────────────────────────────────────────────────────────────────
+const discoverTabs = [
+  {id:'scanner', label:'Scanner', icon:Radar, description:'Filter and rank stocks and cryptocurrencies by market activity.'},
+  {id:'sip', label:'SIP', icon:Calculator, description:'Estimate how regular monthly investments could grow.'},
+  {id:'returns', label:'Returns', icon:TrendingUp, description:'Compare historical returns and illustrative projections.'},
+  {id:'bestfit', label:'Best Fit', icon:Award, description:'Explore an allocation for your goals and risk tolerance.'},
+  {id:'trending', label:'Trending', icon:Flame, description:'Check recent movers in crypto and stocks.'},
+  {id:'ipo', label:'IPOs', icon:Building2, description:'Explore IPO listings and research.'},
+];
+
 const Discover = () => {
-  const navigate = useNavigate();
-  const { user, loading } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const active = discoverTabs.find(tab => tab.id === params.get('tab')) || discoverTabs[0];
 
-  useEffect(() => {
-    if (!loading && !user) navigate('/sign-in');
-  }, [user, loading, navigate]);
-
-  if (loading) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary" /></div>;
+  function selectTab(tab) {
+    const next = new URLSearchParams(params);
+    next.set('tab', tab);
+    setParams(next);
+  }
 
   return (
     <AppLayout title="Discover">
-      <div className="mb-6">
-        <p className="text-muted-foreground">Investment Intelligence Center — SIP planning, live returns, market scanner, trending, and IPOs.</p>
-      </div>
-
-      <Tabs defaultValue="scanner" className="mb-6">
-        <TabsList className="glass flex-wrap">
-          <TabsTrigger value="scanner" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"><Radar className="w-4 h-4 mr-1" />Scanner</TabsTrigger>
-          <TabsTrigger value="sip" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"><Calculator className="w-4 h-4 mr-1" />SIP</TabsTrigger>
-          <TabsTrigger value="returns" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"><TrendingUp className="w-4 h-4 mr-1" />Returns</TabsTrigger>
-          <TabsTrigger value="bestfit" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"><Award className="w-4 h-4 mr-1" />Best Fit</TabsTrigger>
-          <TabsTrigger value="trending" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"><Flame className="w-4 h-4 mr-1" />Trending</TabsTrigger>
-          <TabsTrigger value="ipo" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"><Building2 className="w-4 h-4 mr-1" />IPOs</TabsTrigger>
+      <Tabs value={active.id} onValueChange={selectTab} className="mb-6">
+        <TabsList aria-label="Discover tools" className="glass grid h-auto w-full grid-cols-3 gap-1 p-1.5 md:grid-cols-6">
+          {discoverTabs.map(({id,label,icon:Icon}) => (
+            <TabsTrigger key={id} value={id}
+              className="min-w-0 justify-center gap-1.5 px-1 text-xs sm:text-sm h-10 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <Icon className="w-4 h-4 shrink-0" />{label}
+            </TabsTrigger>
+          ))}
         </TabsList>
+        <p className="mt-3 text-sm text-muted-foreground" aria-live="polite">{active.description}</p>
 
         <TabsContent value="scanner" className="mt-4"><MarketScanner /></TabsContent>
         <TabsContent value="sip" className="mt-4"><SIPCalculator /></TabsContent>

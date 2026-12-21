@@ -1,35 +1,21 @@
+import { currentFuelPrice, isFuelQuestion } from './fuel-prices';
 import { getAsset, getCryptoPrices } from './market';
 
 const currentQuestion = /\b(today|current|latest|now|live|right now|as of|aaj)\b/i;
 const quoteQuestion = /\b(price|prices|rate|rates|quote|quotes|value|cost|trading at)\b/i;
-const fuelQuestion = /\b(petrol|gasoline|diesel|cng|fuel)\b/i;
 
 export function needsCurrentPrice(query: string) {
-  return fuelQuestion.test(query) || (currentQuestion.test(query) && quoteQuestion.test(query)) ||
+  return isFuelQuestion(query) || (currentQuestion.test(query) && quoteQuestion.test(query)) ||
     /\b(btc|bitcoin|eth|ethereum|gold|silver|sensex|nifty)\b.*\b(price|rate|quote)\b/i.test(query);
 }
 
 const rupees = new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR' });
 const time = new Intl.DateTimeFormat('en-IN', {dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Kolkata'});
 
-async function delhiFuel(query: string) {
-  const fuel = /\bdiesel\b/i.test(query) ? 'diesel' : 'petrol';
-  const url = `https://www.hindustantimes.com/fuel-prices/${fuel}-state-delhi`;
-  const response = await fetch(url, {signal: AbortSignal.timeout(6500)});
-  if (!response.ok) return undefined;
-  const html = await response.text();
-  const today = new Intl.DateTimeFormat('en-CA', {year:'numeric', month:'2-digit', day:'2-digit', timeZone:'Asia/Kolkata'}).format(new Date());
-  const match = html.match(/"state":"delhi","displayName":"Delhi","price":"(\d+\.\d{2})","date":"(\d{4}-\d{2}-\d{2})"/i);
-  if (!match || match[2] !== today) return undefined;
-  return `Delhi ${fuel} is **${rupees.format(Number(match[1]))} per litre** on ${match[2]} (IST). Pump prices can vary. [Hindustan Times daily price tracker](${url})`;
-}
-
 export async function verifiedCurrentPrice(query: string): Promise<string> {
+  if (isFuelQuestion(query)) return currentFuelPrice(query);
   try {
-    if (/\bdelhi\b/i.test(query) && /\b(petrol|gasoline|diesel)\b/i.test(query) && !/\bcng\b/i.test(query)) {
-      const fuel = await delhiFuel(query);
-      if (fuel) return fuel;
-    } else if (/\b(btc|bitcoin|eth|ethereum)\b/i.test(query)) {
+    if (/\b(btc|bitcoin|eth|ethereum)\b/i.test(query)) {
       const symbol = /\b(btc|bitcoin)\b/i.test(query) ? 'btc' : 'eth';
       const quote = (await getCryptoPrices(10)).find(row => row.symbol === symbol);
       if (quote) {
@@ -53,5 +39,5 @@ export async function verifiedCurrentPrice(query: string): Promise<string> {
       }
     }
   } catch { /* The feed could not verify a quote. */ }
-  return 'I couldn’t verify a current price for that request. Check the latest dated quote from the relevant exchange or price tracker.';
+  return `I couldn’t verify a current quote for that request. Checked ${time.format(new Date())} IST. [TradeTrack market sources](https://tradetrack-pro.pages.dev/markets)`;
 }
