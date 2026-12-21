@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { AppEnv } from '../env';
 import { verifyFirebaseToken } from '../auth';
-import { shouldSearch, webSearch } from '../lib/duckduckgo';
+import { needsCurrentPrice, verifiedCurrentPrice } from '../lib/current-prices';
 import { callGemini, callLlm } from '../lib/gemini';
 import { getPolymarketSentiment } from '../lib/polymarket';
 
@@ -22,32 +22,27 @@ const aiRoutes = new Hono<AppEnv>();
 aiRoutes.post('/chat', async (c) => {
   try {
     const body = await c.req.json();
-    const sessionId = body.session_id || `sess_${crypto.randomUUID().slice(0, 8)}`;
-    const query: string = body.message.trim();
-    const historyRow = await c.env.DB.prepare('SELECT messages FROM ai_chats WHERE session_id = ?').bind(sessionId).first();
-    let messages: Array<{ role: string; content: string }> = historyRow ? JSON.parse(historyRow.messages as string).slice(-5) : [];
-    let searchContext = '';
-    if (shouldSearch(query)) {
-      const results = await webSearch(query);
-      if (results) searchContext = `\nREAL-TIME WEB DATA:\n${results}\n\nUse this data as primary source.\n`;
-    }
-    const systemPrompt = `You are a powerful AI assistant with real-time Google Search access.
-
-RULES:
-- For market/financial queries, use Google Search grounding to get live data
-- Provide specific numbers, prices, and data points
-- If you have live data from search, cite it
-- Be direct and actionable
-- Format responses with markdown for readability`;
-    messages = [{ role: 'user', content: systemPrompt }, ...messages, { role: 'user', content: `${searchContext} User: ${query}` }];
+    const sessionId = typeof body.session_id === 'string' && body.session_id ?
+      body.session_id.slice(0, 100) : `sess_${crypto.randomUUID()}`;
+    const query = typeof body.message === 'string' ? body.message.trim() : '';
+    if (!query || query.length > 3000) return c.json({ response: 'Enter a message of up to 3,000 characters.' }, 400);
+    const userId = await optionalUserId(c);
+    const historyRow = userId !== 'anonymous' ? await c.env.DB.prepare(
+      'SELECT messages FROM ai_chats WHERE session_id = ? AND user_id = ?',
+    ).bind(sessionId, userId).first() : null;
+    const messages: Array<{ role: string; content: string }> =
+      historyRow ? JSON.parse(historyRow.messages as string).slice(-5) : [];
+    messages.push({role:'user', content:query});
     const allKeys = [c.env.GEMINI_API_KEYS, c.env.GEMINI_API_KEY].filter(Boolean).join(',');
-    const response = await callGemini(c.env.AI, messages, true, allKeys || undefined);
+    const system = 'Explain financial concepts clearly using Indian rupees. Do not claim to have searched the web or give current prices, rates or breaking news from memory.';
+    const response = needsCurrentPrice(query) ? await verifiedCurrentPrice(query) :
+      await callGemini(c.env.AI, [{ role: 'user', content: system }, ...messages], false, allKeys || undefined);
     messages.push({ role: 'assistant', content: response });
     const trimmed = messages.slice(-20);
-    const userId = await optionalUserId(c);
-    await c.env.DB.prepare(
+    if (userId !== 'anonymous') await c.env.DB.prepare(
       `INSERT INTO ai_chats (session_id, user_id, messages, updated_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT(session_id) DO UPDATE SET messages = excluded.messages, updated_at = excluded.updated_at`,
+       ON CONFLICT(session_id) DO UPDATE SET messages = excluded.messages, updated_at = excluded.updated_at
+       WHERE ai_chats.user_id = excluded.user_id`,
     ).bind(sessionId, userId, JSON.stringify(trimmed), new Date().toISOString()).run();
     return c.json({ response, session_id: sessionId });
   } catch (e) {

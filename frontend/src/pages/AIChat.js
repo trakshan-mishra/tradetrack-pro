@@ -114,7 +114,7 @@ export default function AIChat() {
           </div>
           <div>
             <p className="text-xs text-muted-foreground">
-              Live market data · {new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+              Price lookups with cited sources · {new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
             </p>
           </div>
         </div>
@@ -256,7 +256,7 @@ export default function AIChat() {
             </Button>
           </form>
           <p className="text-center text-xs text-muted-foreground mt-2">
-            🔍 Live Google Search · Not financial advice
+            Current price answers depend on source availability.
           </p>
         </div>
       </div>
