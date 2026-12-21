@@ -5,10 +5,10 @@ export function rupees(value) {
   return inr.format(value).replace(/\.00$/, '');
 }
 
-export function quoteTime(timestamp, closed, delay = 20) {
+export function quoteTime(timestamp, closed, delay = 5) {
   const time = Date.parse(timestamp);
   if (!Number.isFinite(time)) return 'Quote time unavailable';
   const date = new Date(time);
-  const state = closed ? 'Last close' : Date.now() - time > delay * 60000 ? 'Delayed' : 'As of';
+  const state = closed ? 'Market closed' : Date.now() - time > delay * 60000 ? 'Delayed' : 'As of';
   return state + ' · ' + date.toLocaleString('en-IN', {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
 }
