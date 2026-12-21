@@ -312,3 +312,30 @@ export async function searchYfinanceGlobal(query: string): Promise<StockRow[]> {
     return [];
   }
 }
+
+export async function getCryptoHistory(id: string) {
+  const market = Object.entries(KRAKEN_PAIRS).find(([symbol, [, coinId]]) =>
+    coinId === id || symbol.toLowerCase() === id);
+  if (!market) return null;
+  const [symbol] = market;
+  const base = `https://api.exchange.coinbase.com/products/${symbol}-USD`;
+  const end = new Date();
+  const start = new Date(end.getTime() - 7 * 86400000);
+  const query = new URLSearchParams({start: start.toISOString(), end: end.toISOString(), granularity:'3600'});
+  const options = { headers: { 'User-Agent': 'TradeTrackWorker/1.0' }, signal: AbortSignal.timeout(4500) };
+  const [candles, stats, fx] = await Promise.all([
+    fetch(base + '/candles?' + query, options).then(r => r.ok ? r.json() as Promise<number[][]> : null).catch(() => null),
+    fetch(base + '/stats', options).then(r => r.ok ? r.json() as Promise<Record<string, string>> : null).catch(() => null),
+    exchangeRate().catch(() => null),
+  ]);
+  if (!fx || !Array.isArray(candles)) return null;
+  const prices = candles.filter(candle => candle[4] > 0).sort((a,b) => a[0] - b[0]).map(candle => candle[4] * fx.rate);
+  const open = Number(stats?.open);
+  const last = Number(stats?.last);
+  return {
+    prices, source: 'Coinbase',
+    high: stats && Number(stats.high) > 0 ? Number(stats.high) * fx.rate : undefined,
+    low: stats && Number(stats.low) > 0 ? Number(stats.low) * fx.rate : undefined,
+    change: open > 0 && last > 0 ? 100 * (last / open - 1) : undefined,
+  };
+}

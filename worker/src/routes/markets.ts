@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import { getAsset, getCryptoPrices, searchCrypto, getStocks, getCommodities, searchYfinanceGlobal, getStocks as getStockList, getCommodities as getCommodityList } from '../lib/market';
+import { getAsset, getCryptoHistory, getCryptoPrices, searchCrypto, getStocks, getCommodities, searchYfinanceGlobal, getStocks as getStockList, getCommodities as getCommodityList } from '../lib/market';
 import { getPolymarketSentiment } from '../lib/polymarket';
 import { fetchLiveCryptoPrice } from '../lib/binance';
 import { callLlm } from '../lib/gemini';
@@ -27,6 +27,12 @@ marketRoutes.get('/crypto', async (c) => {
   const count = Number(c.req.query('limit'));
   const limit = Number.isInteger(count) && count > 0 ? Math.min(count,100) : 20;
   return c.json(await getCryptoPrices(limit));
+});
+
+marketRoutes.get('/crypto/history/:id', async c => {
+  const id = c.req.param('id').toLowerCase();
+  const data = await getCryptoHistory(id);
+  return data ? c.json(data) : c.json({ detail: 'History unavailable' }, 404);
 });
 
 marketRoutes.get('/crypto/search', async (c) => {

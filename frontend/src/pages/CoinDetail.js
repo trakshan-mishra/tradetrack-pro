@@ -1,10 +1,9 @@
 import QuoteChart from '../components/QuoteChart';
 import { rupees, quoteTime } from '../utils/quotes';
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import AppLayout from '../components/layout/AppLayout';
-import { getTVSymbol } from '../utils/binance';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { ArrowLeft, TrendingUp, TrendingDown, Sparkles, Globe, RefreshCw, BarChart3, Activity, ExternalLink, Loader2 } from 'lucide-react';
@@ -25,12 +24,23 @@ const CoinDetail = () => {
     const navigate = useNavigate();
     const { user, loading, getAuthToken } = useAuth();
     const [coin, setCoin] = useState(null);
+    const [fallback, setFallback] = useState(null);
     const [loadingCoin, setLoadingCoin] = useState(true);
     const [prediction, setPrediction] = useState(null);
     const [loadingPrediction, setLoadingPrediction] = useState(false);
     const [activeTab, setActiveTab] = useState('chart');
 
     useEffect(() => { if (!loading && !user) navigate('/sign-in'); }, [user, loading, navigate]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        setFallback(null);
+        fetch(`${API_BASE}/markets/crypto/history/${encodeURIComponent(coinId)}`, {signal: controller.signal})
+            .then(res => res.ok ? res.json() : null)
+            .then(data => { if (data && !controller.signal.aborted) setFallback({...data, id: coinId}); })
+            .catch(() => {});
+        return () => controller.abort();
+    }, [coinId]);
 
     // Fetch from Worker /markets/crypto (cached, rate-limit-proof) + CoinGecko metadata
     const fetchCoin = useCallback(async () => {
@@ -66,15 +76,15 @@ const CoinDetail = () => {
                 image: { large: priceData?.image || metadata?.image?.large || '' },
                 market_data: {
                     current_price: { inr: priceData?.current_price },
-                    price_change_percentage_24h: priceData?.price_change_percentage_24h || 0,
-                    high_24h: { inr: priceData?.high_24h || 0 },
-                    low_24h: { inr: priceData?.low_24h || 0 },
-                    market_cap: { inr: priceData?.market_cap || 0 },
-                    total_volume: { inr: priceData?.total_volume || 0 },
-                    ath: { inr: metadata?.market_data?.ath?.inr || 0 },
-                    ath_change_percentage: { inr: metadata?.market_data?.ath_change_percentage?.inr || 0 },
+                    price_change_percentage_24h: priceData?.price_change_percentage_24h,
+                    high_24h: { inr: priceData?.high_24h },
+                    low_24h: { inr: priceData?.low_24h },
+                    market_cap: { inr: priceData?.market_cap },
+                    total_volume: { inr: priceData?.total_volume },
+                    ath: { inr: metadata?.market_data?.ath?.inr },
+                    ath_change_percentage: { inr: metadata?.market_data?.ath_change_percentage?.inr },
                 },
-                market_cap_rank: priceData?.market_cap_rank || metadata?.market_cap_rank || 'N/A',
+                market_cap_rank: priceData?.market_cap_rank || metadata?.market_cap_rank,
                 description: metadata?.description || { en: '' },
                 links: metadata?.links || {},
             };
@@ -120,12 +130,13 @@ const CoinDetail = () => {
 
     const m = coin?.market_data || {};
     const price = m?.current_price?.inr ?? 0;
-    const change24h = m?.price_change_percentage_24h ?? 0;
-    const high24h = m?.high_24h?.inr ?? 0;
-    const low24h = m?.low_24h?.inr ?? 0;
-    const marketCap = m?.market_cap?.inr ?? 0;
-    const totalVolume = m?.total_volume?.inr ?? 0;
+    const history = fallback?.id === coinId ? fallback : null;
+    const change24h = m.price_change_percentage_24h ?? history?.change;
+    const high24h = m.high_24h?.inr ?? history?.high;
+    const low24h = m.low_24h?.inr ?? history?.low;
     const isUp = change24h >= 0;
+    const hasNativeHistory = coin.history?.length > 1;
+    const athChange = m.ath_change_percentage?.inr;
 
     const TABS = [
         { id: 'chart', label: 'Chart', icon: BarChart3 },
@@ -150,10 +161,10 @@ const CoinDetail = () => {
                             </div>
                             <div className="flex items-baseline gap-3 flex-wrap">
                                 <span className="text-2xl font-mono font-bold">{rupees(price > 0 ? price : NaN)}</span>
-                                <span className={`flex items-center gap-1 text-lg font-semibold ${isUp ? 'text-emerald-500' : 'text-rose-500'}`}>
+                                {Number.isFinite(change24h) && <span className={`flex items-center gap-1 text-lg font-semibold ${isUp ? 'text-emerald-500' : 'text-rose-500'}`}>
                                     {isUp ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
-                                    {price > 0 && (isUp ? '+' : '') + change24h.toFixed(2) + '%'}
-                                </span>
+                                    {(isUp ? '+' : '') + change24h.toFixed(2) + '%'}
+                                </span>}
                             </div>
                             <p className="text-xs text-muted-foreground">{quoteTime(coin.quotedAt, false, 3)}</p>
                         </div>
@@ -170,13 +181,13 @@ const CoinDetail = () => {
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-                <StatCard label="24H High" value={`₹${high24h.toLocaleString('en-IN', { maximumFractionDigits: high24h < 1 ? 6 : 0 })}`} color="text-emerald-500" />
-                <StatCard label="24H Low" value={`₹${low24h.toLocaleString('en-IN', { maximumFractionDigits: low24h < 1 ? 6 : 0 })}`} color="text-rose-500" />
-                <StatCard label="Market Cap" value={`₹${(marketCap / 1e9).toFixed(1)}B`} />
-                <StatCard label="24H Volume" value={`₹${(totalVolume / 1e9).toFixed(1)}B`} />
-                <StatCard label="ATH" value={`₹${(m?.ath?.inr || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`} />
-                <StatCard label="ATH Change" value={`${(m?.ath_change_percentage?.inr || 0).toFixed(1)}%`} color={(m?.ath_change_percentage?.inr || 0) >= 0 ? 'text-emerald-500' : 'text-rose-500'} />
-                <StatCard label="Rank" value={coin.market_cap_rank ? `#${coin.market_cap_rank}` : 'N/A'} color="text-primary" />
+                <StatCard label="24H High" value={rupees(high24h)} />
+                <StatCard label="24H Low" value={rupees(low24h)} />
+                <StatCard label="Market Cap" value={rupees(m.market_cap?.inr)} />
+                <StatCard label="24H Turnover" value={rupees(m.total_volume?.inr)} />
+                <StatCard label="All-time High" value={rupees(m.ath?.inr)} />
+                <StatCard label="Change from All-time High" value={Number.isFinite(athChange) ? athChange.toFixed(1) + '%' : 'Unavailable'} />
+                <StatCard label="Rank" value={coin.market_cap_rank ? `#${coin.market_cap_rank}` : 'Unavailable'} />
             </div>
 
             <div className="flex gap-2 mb-4 flex-wrap">
@@ -190,7 +201,7 @@ const CoinDetail = () => {
 
             <Card className="glass mb-6 overflow-hidden">
                 <CardContent className="p-0">
-                    {activeTab === 'chart' && <QuoteChart prices={coin.history} label="Seven-day price history · ₹" />}
+                    {activeTab === 'chart' && <QuoteChart prices={hasNativeHistory ? coin.history : history?.prices} label={hasNativeHistory ? "Seven-day history · CoinGecko · ₹" : "Seven-day history · Coinbase converted at latest exchange rate · ₹"} />}
                     {activeTab === 'ai' && (
                         <div className="p-6">
                             {loadingPrediction ? (
