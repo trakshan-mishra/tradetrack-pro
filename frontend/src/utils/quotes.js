@@ -12,3 +12,11 @@ export function quoteTime(timestamp, closed, delay = 5) {
   const state = closed ? 'Market closed' : Date.now() - time > delay * 60000 ? 'Delayed' : 'As of';
   return state + ' · ' + date.toLocaleString('en-IN', {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
 }
+
+export function cryptoQuoteTime(quote) {
+  if (quote.last_updated) return quoteTime(quote.last_updated, false, 3);
+  const fetched = Date.parse(quote.fetched_at);
+  if (!Number.isFinite(fetched)) return 'Quote time unavailable';
+  const time = new Date(fetched).toLocaleTimeString('en-IN', {hour:'numeric', minute:'2-digit'});
+  return `Fetched ${time} · ${quote._source} trade time unavailable`;
+}

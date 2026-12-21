@@ -118,26 +118,52 @@ async function getKrakenFallbackCrypto(limit: number): Promise<Coin[]> {
   }
 }
 
+const additionalCoinbaseMarkets = [
+  ['DOGE', 'dogecoin', 'Dogecoin'], ['TRX', 'tron', 'TRON'],
+  ['BCH', 'bitcoin-cash', 'Bitcoin Cash'], ['XLM', 'stellar', 'Stellar'],
+  ['HBAR', 'hedera-hashgraph', 'Hedera'], ['SUI', 'sui', 'Sui'],
+  ['SHIB', 'shiba-inu', 'Shiba Inu'], ['UNI', 'uniswap', 'Uniswap'],
+  ['TON', 'the-open-network', 'Toncoin'], ['NEAR', 'near', 'NEAR Protocol'],
+  ['ATOM', 'cosmos', 'Cosmos'], ['APT', 'aptos', 'Aptos'],
+  ['ARB', 'arbitrum', 'Arbitrum'], ['OP', 'optimism', 'Optimism'],
+  ['AAVE', 'aave', 'Aave'], ['ICP', 'internet-computer', 'Internet Computer'],
+  ['FIL', 'filecoin', 'Filecoin'], ['PEPE', 'pepe', 'Pepe'],
+  ['ETC', 'ethereum-classic', 'Ethereum Classic'], ['ALGO', 'algorand', 'Algorand'],
+  ['GRT', 'the-graph', 'The Graph'], ['INJ', 'injective-protocol', 'Injective'],
+  ['MKR', 'maker', 'Maker'], ['SAND', 'the-sandbox', 'The Sandbox'],
+  ['MANA', 'decentraland', 'Decentraland'], ['CHZ', 'chiliz', 'Chiliz'],
+];
+const coinbaseMarkets = [
+  ...Object.entries(KRAKEN_PAIRS).map(([symbol, [,id,name,image]]) => [symbol,id,name,image]),
+  ...additionalCoinbaseMarkets,
+];
+
 async function getCoinbaseCrypto(limit: number): Promise<Coin[]> {
-  const fx = await exchangeRate().catch(() => null);
-  if (!fx) return [];
-  const markets = Object.entries(KRAKEN_PAIRS).slice(0, Math.min(limit, 6));
-  const quotes = await Promise.all(markets.map(async ([symbol, [, id, name, image]]) => {
-    try {
-      const response = await fetch(`https://api.exchange.coinbase.com/products/${symbol}-USD/ticker`, {
-        headers: { 'User-Agent': 'TradeTrackWorker/1.0' }, signal: AbortSignal.timeout(3500),
+  try {
+    const [response, fx] = await Promise.all([
+      fetch('https://api.exchange.coinbase.com/products/stats', {
+        headers: { 'User-Agent': 'TradeTrackWorker/1.0' }, signal: AbortSignal.timeout(5000),
+      }),
+      exchangeRate(),
+    ]);
+    if (!response.ok) return [];
+    const data = await response.json() as Record<string,{stats_24hour:Record<string,string>}>;
+    const fetchedAt = new Date().toISOString();
+    const rows: Coin[] = [];
+    for (const [symbol,id,name,image] of coinbaseMarkets) {
+      const stats = data[symbol + '-USD']?.stats_24hour;
+      const price = Number(stats?.last);
+      const open = Number(stats?.open);
+      if (!(price > 0)) continue;
+      rows.push({
+        id, name, image, symbol:symbol.toLowerCase(), current_price:price * fx.rate,
+        price_change_percentage_24h:open > 0 ? (price / open - 1) * 100 : undefined,
+        high_24h:Number(stats.high) * fx.rate, low_24h:Number(stats.low) * fx.rate,
+        fetched_at:fetchedAt, fx_at:new Date(fx.asOf).toISOString(), _source:'Coinbase',
       });
-      if (!response.ok) return null;
-      const quote = await response.json() as {price: string; time: string};
-      const price = Number(quote.price);
-      if (!(price > 0 && Number.isFinite(Date.parse(quote.time)))) return null;
-      return {
-        id, name, image, symbol: symbol.toLowerCase(), current_price: price * fx.rate,
-        last_updated: quote.time, fx_at: new Date(fx.asOf).toISOString(), _source: 'Coinbase',
-      } satisfies Coin;
-    } catch { return null; }
-  }));
-  return quotes.filter(quote => quote != null);
+    }
+    return rows.slice(0, limit);
+  } catch { return []; }
 }
 
 export async function getCryptoPrices(limit = 20): Promise<Coin[]> {
@@ -164,14 +190,14 @@ export async function getCryptoPrices(limit = 20): Promise<Coin[]> {
   } catch (e) {
     console.error('Crypto API error', e);
   }
-  const kraken = await getKrakenFallbackCrypto(limit);
-  if (kraken.length) {
-    cacheSet(cacheKey, kraken, 10);
-    return kraken;
-  }
   const coinbase = await getCoinbaseCrypto(limit);
-  if (coinbase.length) cacheSet(cacheKey, coinbase, 10);
-  return coinbase;
+  if (coinbase.length) {
+    cacheSet(cacheKey, coinbase, 10);
+    return coinbase;
+  }
+  const kraken = await getKrakenFallbackCrypto(limit);
+  if (kraken.length) cacheSet(cacheKey, kraken, 10);
+  return kraken;
 }
 
 export async function searchCrypto(query: string): Promise<{ coins: Coin[] }> {
@@ -314,7 +340,7 @@ export async function searchYfinanceGlobal(query: string): Promise<StockRow[]> {
 }
 
 export async function getCryptoHistory(id: string) {
-  const market = Object.entries(KRAKEN_PAIRS).find(([symbol, [, coinId]]) =>
+  const market = coinbaseMarkets.find(([symbol, coinId]) =>
     coinId === id || symbol.toLowerCase() === id);
   if (!market) return null;
   const [symbol] = market;

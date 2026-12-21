@@ -1,5 +1,5 @@
 import QuoteChart from '../components/QuoteChart';
-import { rupees, quoteTime } from '../utils/quotes';
+import { rupees, cryptoQuoteTime } from '../utils/quotes';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -69,7 +69,7 @@ const CoinDetail = () => {
             // Merge: priceData has live prices, metadata has description/links
             const merged = {
                 id: coinId,
-                quotedAt: priceData?.last_updated,
+                quote: priceData || {},
                 history: priceData?.sparkline_in_7d?.price,
                 symbol: priceData?.symbol || metadata?.symbol || coinId,
                 name: priceData?.name || metadata?.name || coinId,
@@ -166,7 +166,7 @@ const CoinDetail = () => {
                                     {(isUp ? '+' : '') + change24h.toFixed(2) + '%'}
                                 </span>}
                             </div>
-                            <p className="text-xs text-muted-foreground">{quoteTime(coin.quotedAt, false, 3)}</p>
+                            <p className="text-xs text-muted-foreground">{cryptoQuoteTime(coin.quote)}</p>
                         </div>
                     </div>
                     <div className="flex gap-2 flex-wrap">

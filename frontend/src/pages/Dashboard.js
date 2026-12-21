@@ -6,7 +6,7 @@ import { api } from '../utils/api';
 import { fetchTopCrypto } from '../utils/cryptoData';
 import { ArrowDownLeft, ArrowUpRight, Wallet, Receipt, RefreshCw, Plus, ArrowRight } from 'lucide-react';
 import './Dashboard.css';
-import { rupees as inr, quoteTime } from '../utils/quotes';
+import { rupees as inr, cryptoQuoteTime } from '../utils/quotes';
 
 
 const palette = ['#9384ff', '#47dabc', '#ffad75', '#54abfa', '#fb81aa', '#b6cbe5'];
@@ -175,7 +175,7 @@ const fetchDashboardData = async () => {
                   </div>
                   <strong>{inr(coin.current_price)}</strong>
                   <span className={change >= 0 ? 'income' : 'expense'}>{change == null ? '—' : (change > 0 ? '+' : '') + change.toFixed(2) + '%'} · 24h</span>
-                  <span className="text-muted-foreground">{quoteTime(coin.last_updated, false, 3)}</span>
+                  <span className="text-muted-foreground">{cryptoQuoteTime(coin)}</span>
                 </div>;
               })}
             </div>}

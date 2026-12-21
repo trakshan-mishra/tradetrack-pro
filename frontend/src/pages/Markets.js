@@ -1,4 +1,4 @@
-import { rupees, quoteTime } from '../utils/quotes';
+import { rupees, cryptoQuoteTime, quoteTime } from '../utils/quotes';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -173,7 +173,7 @@ const Markets = () => {
               {searchQuery && <p className="text-sm text-muted-foreground mb-3">Live results for "{searchQuery}"</p>}
               <div className="market-grid grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                 {displayedCrypto.map((coin, i) => {
-                  const change = coin.price_change_percentage_24h || 0;
+                  const change = coin.price_change_percentage_24h;
                   const isUp = change >= 0;
                   const spark = coin.sparkline_in_7d?.price?.slice(-20).map(p => ({ value: p })) || [];
                   return (
@@ -184,12 +184,12 @@ const Markets = () => {
                             <img src={coin.image || coin.thumb} alt={coin.name} className="w-8 h-8 rounded-full" onError={e => e.target.style.display='none'} />
                             <div><p className="font-bold text-sm">{coin.symbol?.toUpperCase()}</p><p className="text-xs text-muted-foreground">{coin.name}</p></div>
                           </div>
-                          <Badge value={change} />
+                          {Number.isFinite(change) && <Badge value={change} />}
                         </div>
                         {coin.current_price ? (
                           <p className="text-xl font-mono font-bold mb-1">{rupees(coin.current_price)}</p>
                         ) : <p className="text-xs text-muted-foreground mb-2">Loading...</p>}
-                        <p className="text-xs text-muted-foreground">{quoteTime(coin.last_updated, false, 3)}</p>
+                        <p className="text-xs text-muted-foreground">{cryptoQuoteTime(coin)}</p>
                         {spark.length > 0 && <ResponsiveContainer width="100%" height={40}><LineChart data={spark}><Line isAnimationActive={false} type="monotone" dataKey="value" stroke={isUp ? '#10b981' : '#ef4444'} strokeWidth={1.5} dot={false} /></LineChart></ResponsiveContainer>}
                         <p className="text-xs text-muted-foreground text-center mt-2 flex items-center justify-center gap-1"><ExternalLink className="w-3 h-3" />Full chart</p>
                       </CardContent>
@@ -293,7 +293,7 @@ const Markets = () => {
 
       <Card className="glass"><CardContent className="p-3">
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs">
-          {[['Sources','CoinGecko • Kraken • Yahoo Finance'],['Updates','Every 60 seconds'],['Currency','Indian Rupee (₹)']].map(([k,v])=>(
+          {[['Sources','CoinGecko • Coinbase • Kraken • Yahoo Finance'],['Updates','Every 60 seconds'],['Currency','Indian Rupee (₹)']].map(([k,v])=>(
             <div key={k}><p className="text-muted-foreground">{k}</p><p className="font-medium">{v}</p></div>
           ))}
         </div>
