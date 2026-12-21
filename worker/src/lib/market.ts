@@ -228,7 +228,7 @@ interface StockRow {
   symbol: string; name: string; price: number; price_usd: number | null;
   change: number; change_percent: number; high: number; low: number;
   volume: number; currency: string; exchange: string; quoted_at: string;
-  fx_at?: string; closed: boolean; unit?: string; history?: number[];
+  fx_at?: string; closed: boolean; unit?: string; history?: {price:number; time:number}[];
 }
 
 const units: Record<string,string> = {
@@ -245,6 +245,7 @@ type Spark = {
     regularMarketDayHigh:number; regularMarketDayLow:number; regularMarketVolume:number;
     currentTradingPeriod?:{regular:{start:number;end:number}};
   };
+  timestamp?: number[];
   indicators?:{quote?:{close?:number[]}[]};
 };
 
@@ -288,7 +289,7 @@ async function fetchMarketData(symbols: string[], names: Record<string, string> 
       change:round2((price-prev)*mult), change_percent:round2((price-prev)*100/prev),
       high:round2((m.regularMarketDayHigh ?? price)*mult), low:round2((m.regularMarketDayLow ?? price)*mult),
       volume:m.regularMarketVolume || 0,
-      history:history ? row?.indicators?.quote?.[0]?.close?.filter(v => v > 0).map(v => round2(v*mult)) : undefined,
+      history:history ? row?.indicators?.quote?.[0]?.close?.flatMap((price, i) => price > 0 && row.timestamp?.[i] ? [{price:round2(price*mult),time:row.timestamp[i]*1000}] : []) : undefined,
     });
   }
   return results;
@@ -345,17 +346,15 @@ export async function getCryptoHistory(id: string) {
   if (!market) return null;
   const [symbol] = market;
   const base = `https://api.exchange.coinbase.com/products/${symbol}-USD`;
-  const end = new Date();
-  const start = new Date(end.getTime() - 7 * 86400000);
-  const query = new URLSearchParams({start: start.toISOString(), end: end.toISOString(), granularity:'3600'});
   const options = { headers: { 'User-Agent': 'TradeTrackWorker/1.0' }, signal: AbortSignal.timeout(4500) };
   const [candles, stats, fx] = await Promise.all([
-    fetch(base + '/candles?' + query, options).then(r => r.ok ? r.json() as Promise<number[][]> : null).catch(() => null),
+    fetch(base + '/candles?granularity=3600', options).then(r => r.ok ? r.json() as Promise<number[][]> : null).catch(() => null),
     fetch(base + '/stats', options).then(r => r.ok ? r.json() as Promise<Record<string, string>> : null).catch(() => null),
     exchangeRate().catch(() => null),
   ]);
   if (!fx || !Array.isArray(candles)) return null;
-  const prices = candles.filter(candle => candle[4] > 0).sort((a,b) => a[0] - b[0]).map(candle => candle[4] * fx.rate);
+  const prices = candles.filter(candle => candle[4] > 0).sort((a,b) => a[0] - b[0]).slice(-168)
+    .map(candle => ({price:candle[4] * fx.rate,time:candle[0]*1000}));
   const open = Number(stats?.open);
   const last = Number(stats?.last);
   return {

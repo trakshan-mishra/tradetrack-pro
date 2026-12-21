@@ -161,7 +161,7 @@ const AssetDetail = () => {
                   ? 'bg-blue-500/10 text-blue-400' 
                   : 'bg-yellow-500/10 text-yellow-400'
               }`}>
-                {assetType === 'stock' ? 'NSE Stock' : 'Commodity'}
+                {assetType === 'stock' ? (assetData?.exchange || 'Stock') : 'Futures'}
               </span>
             </div>
             {assetData?.price > 0 ? (
@@ -175,14 +175,17 @@ const AssetDetail = () => {
                   {isUp ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
                   {isUp ? '+' : ''}{(assetData.change_percent || 0).toFixed(2)}%
                   <span className="text-sm ml-1">
-                    ({isUp ? '+' : ''}₹{Math.abs(assetData.change || 0).toFixed(2)})
+                    ({assetData.change >= 0 ? '+' : '−'}{rupees(Math.abs(assetData.change))})
                   </span>
                 </span>
               </div>
             ) : (
               <p className="text-muted-foreground">Quote unavailable</p>
             )}
-            {assetData?.quoted_at && <p className="text-xs text-muted-foreground">{quoteTime(assetData.quoted_at, assetData.closed)}</p>}
+            {assetData?.unit === 'troy oz' && <p className="mt-1 text-sm text-muted-foreground">
+              ≈ {rupees(assetData.price * 1000 / 31.1034768)} per kg · Futures equivalent
+            </p>}
+            {assetData?.quoted_at && <p className="text-xs text-muted-foreground">{quoteTime(assetData.quoted_at, assetData.closed)} · Yahoo Finance</p>}
           </div>
           <Button onClick={fetchAssetData} variant="outline" size="sm">
             <RefreshCw className="w-4 h-4" />
@@ -244,7 +247,7 @@ const AssetDetail = () => {
       {/* Tab Content */}
       <Card className="glass mb-6 overflow-hidden">
         <CardContent className="p-0">
-          {activeTab === 'chart' && <QuoteChart prices={assetData?.history} label="Latest trading session · ₹" />}
+          {activeTab === 'chart' && <QuoteChart prices={assetData?.history} label="Latest trading session" unit={assetData?.unit} />}
           {activeTab === 'ai' && (
             <div className="p-6">
               {loadingPrediction ? (
