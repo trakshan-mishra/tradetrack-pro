@@ -40,10 +40,16 @@ function normalize(value: string) {
 }
 
 async function getPage(url: string): Promise<Page | undefined> {
-  const response = await fetch(url, {signal:AbortSignal.timeout(6500)});
-  if (!response.ok) return undefined;
-  const script = (await response.text()).match(/<script\b[^>]*\bid="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-  return script ? JSON.parse(script[1]).props?.pageProps : undefined;
+  for (const timeout of [4500, 6500]) {
+    try {
+      const response = await fetch(url, {signal:AbortSignal.timeout(timeout)});
+      if (!response.ok && response.status < 500) return undefined;
+      if (!response.ok) continue;
+      const script = (await response.text()).match(/<script\b[^>]*\bid="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+      return script ? JSON.parse(script[1]).props?.pageProps : undefined;
+    } catch { /* A transient feed error may clear on the second attempt. */ }
+  }
+  return undefined;
 }
 
 async function getCities(): Promise<City[]> {
@@ -60,21 +66,26 @@ async function getCities(): Promise<City[]> {
   return cities;
 }
 
-function findCities(query: string, cities: City[]): City[] {
+const aliases = new Map(Object.entries(cityAliases).flatMap(([slug, names]) =>
+  names.map(name => [normalize(name), slug] as const)));
+
+function explicitCities(query: string): City[] {
   // A full place after a location preposition takes priority over a substring
   // in the directory. The quote page still has to confirm the exact city slug.
-  const explicit = query.match(/\b(?:in|at|for)\s+(.+?)(?=[,.?!]|\s+(?:today|tomorrow|yesterday|right now|now|please|as of|in (?:rupees|inr)|for today)\b|$)/i)?.[1];
-  if (explicit) {
-    const places = explicit.split(/\s+(?:and|vs\.?|versus)\s+|\s*&\s*/i);
-    const resolved = places.flatMap(part => {
-      const name = normalize(part.replace(/^(?:the )?city of /i, '').replace(/^(?:petrol|diesel) (?:in|at|for) /i, ''));
-      const city = cities.find(entry => entry.names.includes(name));
-      if (city) return [city];
-      if (!/^[a-z][a-z\d]*(?: [a-z\d]+){0,4}$/.test(name)) return [];
-      return [{slug:name.replace(/ /g,'-'), names:[name]}];
-    });
-    if (resolved.length) return [...new Map(resolved.map(city => [city.slug,city])).values()].slice(0,3);
-  }
+  const location = query.match(/\b(?:in|at|for)\s+(.+?)(?=[,.?!]|\s+(?:today|tomorrow|yesterday|right now|now|please|as of|in (?:rupees|inr)|for today)\b|$)/i)?.[1];
+  if (!location) return [];
+  const places = location.split(/\s+(?:and|vs\.?|versus)\s+|\s*&\s*/i);
+  const resolved = places.flatMap(part => {
+    const name = normalize(part.replace(/^(?:the )?city of /i, '').replace(/^(?:petrol|diesel) (?:in|at|for) /i, ''));
+    const alias = aliases.get(name);
+    if (alias) return [{slug:alias, names:[name]}];
+    if (!/^[a-z][a-z\d]*(?: [a-z\d]+){0,4}$/.test(name)) return [];
+    return [{slug:name.replace(/ /g,'-'), names:[name]}];
+  });
+  return [...new Map(resolved.map(city => [city.slug,city])).values()].slice(0,3);
+}
+
+function findCities(query: string, cities: City[]): City[] {
   const input = ' ' + normalize(query) + ' ';
   const names = cities.flatMap(city => city.names.map(name => ({ city, name })))
     .sort((a, b) => b.name.length - a.name.length);
@@ -121,11 +132,11 @@ export async function currentFuelPrice(query: string, now = new Date()): Promise
   const fuels = requestedFuels(query);
   if (!fuels.length) return `I can verify petrol and diesel prices from this directory. A dated CNG or LPG quote is unavailable here. ${checked}`;
 
-  let cities: City[];
-  try { cities = await getCities(); }
-  catch { return `I couldn’t reach the city fuel-price directory. ${checked}`; }
-  if (!cities.length) return `The fuel-price directory returned no city data. ${checked}`;
-  const matches = findCities(query,cities);
+  let matches = explicitCities(query);
+  if (!matches.length) {
+    try { matches = findCities(query, await getCities()); }
+    catch { return `I couldn’t reach the city fuel-price directory. ${checked}`; }
+  }
   if (!matches.length) return `I couldn’t match a city in the fuel-price directory. Enter the city name, for example “diesel in Bareilly”. ${checked}`;
 
   const answers = await Promise.all(matches.flatMap(city => fuels.map(async fuel => {
