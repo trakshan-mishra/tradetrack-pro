@@ -4,10 +4,41 @@ import { useAuth } from '../contexts/AuthContext';
 import AppLayout from '../components/layout/AppLayout';
 import { api } from '../utils/api';
 import { fetchTopCrypto } from '../utils/cryptoData';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
-import { ArrowUp, ArrowDown, Wallet, TrendingUp, Receipt, RefreshCw, WifiOff } from 'lucide-react';
-import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
-import { motion } from 'framer-motion';
+import { ArrowDownLeft, ArrowUpRight, Wallet, Receipt, RefreshCw, Plus, ArrowRight } from 'lucide-react';
+import './Dashboard.css';
+import { rupees as inr, quoteTime } from '../utils/quotes';
+
+
+const palette = ['#9384ff', '#47dabc', '#ffad75', '#54abfa', '#fb81aa', '#b6cbe5'];
+
+function Spending({ stats }) {
+  const rows = Object.entries(stats?.category_breakdown || {})
+    .map(([name, entry]) => ({ name, amount: entry.expense }))
+    .filter(row => row.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+  const total = rows.reduce((sum, row) => sum + row.amount, 0);
+  if (rows.length > 5) {
+    const rest = rows.splice(5);
+    rows.push({ name: 'Remaining categories', amount: rest.reduce((sum, row) => sum + row.amount, 0) });
+  }
+  let end = 0;
+  const segments = rows.map(({ amount }, i) => {
+    const start = end;
+    end += amount * 100 / total;
+    return palette[i] + ' ' + start + '% ' + end + '%';
+  });
+  return <section className="dash-panel" data-testid="category-chart-card">
+    <h2>Spending by category</h2>
+    <div className="spending-grid">
+      <div className="spending-ring" aria-hidden="true" style={total ? { background: 'conic-gradient(' + segments.join(',') + ')' } : {}}>
+        <div><strong>{rows.length ? Math.round(100 * rows[0].amount / total) + '%' : '—'}</strong><span>{rows[0]?.name || 'Expenses'}</span></div>
+      </div>
+      {rows.length ? <ul>{rows.map(({name, amount}, i) =>
+        <li key={name}><i style={{background:palette[i]}}/><span>{name}</span><b>{inr(amount)}</b></li>
+      )}</ul> : <p className="text-sm text-muted-foreground">{stats ? 'Your first expense will appear here.' : 'No data yet'}</p>}
+    </div>
+  </section>;
+}
 
 const sampleTransactions = [
   { date: '12 May', category: 'Food', description: 'Groceries', amount: 3200, type: 'expense' },
@@ -34,13 +65,16 @@ const Dashboard = ({ demo = false }) => {
 useEffect(() => {
   if (!demo && user) fetchDashboardData();
   if (demo || user) fetchCrypto();
+  if (!demo && !user) return;
+  const timer = setInterval(() => { if (!document.hidden) fetchCrypto(); }, 60000);
+  return () => clearInterval(timer);
 }, [user, demo]);
 
 const fetchCrypto = async () => {
   setCryptoLoading(true);
   setCryptoError(false);
   try {
-    const data = await fetchTopCrypto(5, false);
+    const data = await fetchTopCrypto(6, false);
     if (data?.length && data[0].current_price > 0) {
       setCryptoData(data);
       setCryptoUpdated(new Date());
@@ -78,238 +112,75 @@ const fetchDashboardData = async () => {
     );
   }
 
-  const statsCards = [
-    {
-      title: 'Total Balance',
-      value: stats?.balance || 0,
-      icon: Wallet,
-      color: 'text-primary',
-      bgColor: 'bg-primary/10'
-    },
-    {
-      title: 'Total Income',
-      value: stats?.total_income || 0,
-      icon: ArrowUp,
-      color: 'text-emerald-500',
-      bgColor: 'bg-emerald-500/10'
-    },
-    {
-      title: 'Total Expenses',
-      value: stats?.total_expense || 0,
-      icon: ArrowDown,
-      color: 'text-rose-500',
-      bgColor: 'bg-rose-500/10'
-    },
-    {
-      title: 'Transactions',
-      value: stats?.transaction_count || 0,
-      icon: Receipt,
-      color: 'text-indigo-500',
-      bgColor: 'bg-indigo-500/10',
-      isCurrency: false
-    }
+  const cards = [
+    ['Balance', stats?.balance, Wallet, 'balance'],
+    ['Income', stats?.total_income, ArrowDownLeft, 'income'],
+    ['Expenses', stats?.total_expense, ArrowUpRight, 'expense'],
+    ['Transactions', stats?.transaction_count, Receipt, 'activity'],
   ];
-
-  const categoryData = stats?.category_breakdown ? Object.entries(stats.category_breakdown).map(([name, values]) => ({
-    name,
-    value: values.expense
-  })) : [];
-
-  const COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#f43f5e', '#f97316'];
 
   return (
     <AppLayout title={demo ? 'Sample dashboard' : 'Dashboard'}>
-      {demo && <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-4 text-sm">
-        <p>Sample transactions only. Sign in to use your own data.</p>
-        <button className="underline font-semibold" onClick={() => navigate(user ? '/dashboard' : '/sign-in')}>{user ? 'My dashboard' : 'Sign in'}</button>
-      </div>}
-
-      {failed && <p role="alert" className="mb-4">Could not load transactions. <button className="underline" onClick={fetchDashboardData}>Retry</button></p>}
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
-        {statsCards.map((stat, index) => {
-          const Icon = stat.icon;
-          return (
-            <motion.div
-              key={index}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, delay: index * 0.1 }}
-            >
-              <Card className="glass hover-lift" data-testid={`stat-card-${index}`}>
-                <CardContent className="p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className={`p-3 rounded-xl ${stat.bgColor}`}>
-                      <Icon className={`w-6 h-6 ${stat.color}`} />
-                    </div>
-                  </div>
-                  <p className="text-sm text-muted-foreground mb-1">{stat.title}</p>
-                  <p className="text-2xl [overflow-wrap:anywhere] font-bold font-mono tracking-tight" data-testid={`stat-value-${index}`}>
-                    {!stats ? "—" : stat.isCurrency === false ? stat.value : `₹${stat?.value?.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`}
-                  </p>
-                </CardContent>
-              </Card>
-            </motion.div>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
-        {/* Category Breakdown */}
-        <div className="lg:col-span-5">
-          <Card className="glass" data-testid="category-chart-card">
-            <CardHeader>
-              <CardTitle>Expense by Category</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {categoryData.length > 0 ? (
-                <ResponsiveContainer width="100%" height={300}>
-                  <PieChart>
-                    <Pie
-                      data={categoryData}
-                      cx="50%"
-                      cy="50%"
-                      labelLine={false}
-                      label={false}
-                      outerRadius={80}
-                      fill="#8884d8"
-                      dataKey="value"
-                    >
-                      {categoryData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip /><Legend />
-                  </PieChart>
-                </ResponsiveContainer>
-              ) : (
-                <div className="h-[300px] flex items-center justify-center text-muted-foreground">
-                  No category data available
-                </div>
-              )}
-            </CardContent>
-          </Card>
+      <div className="dashboard-grid">
+        {demo && <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>Sample transactions · Real market quotes</span>
+          <button className="font-bold text-primary shrink-0" onClick={() => navigate(user ? '/dashboard' : '/sign-in')}>{user ? 'My dashboard' : 'Sign in'} →</button>
+        </div>}
+        {failed && <p role="alert">Could not load transactions. <button className="underline" onClick={fetchDashboardData}>Retry</button></p>}
+        <section className="money-grid" aria-label="Account totals">
+          {cards.map(([name, amount, Icon, style], i) => {
+            const value = stats ? (i === 3 ? String(amount || 0) : inr(amount || 0)) : '—';
+            return <div className={'money-tile ' + style} key={name} data-testid={'stat-card-' + i}>
+              <div><Icon size={17} /><span>{name}</span></div>
+              <strong style={{'--digits': value.length}} data-testid={'stat-value-' + i}>{value}</strong>
+            </div>;
+          })}
+        </section>
+        {!demo && <div className="dash-actions">
+          <button onClick={() => navigate('/transactions', {state: { add: true }})}><Plus size={17}/>Add transaction</button>
+          <button onClick={() => navigate('/portfolio')}><Wallet size={16}/>Portfolio</button>
+        </div>}
+        <div className="dashboard-details">
+          <Spending stats={stats}/>
+          <section className="dash-panel" data-testid="recent-transactions-card">
+            <div className="panel-heading"><h2>Recent activity</h2>
+              {!demo && <button onClick={() => navigate('/transactions')}>View all <ArrowRight size={14}/></button>}
+            </div>
+            {transactions.length ? transactions.map((txn, index) => {
+              const incoming = txn.type === 'income';
+              const Icon = incoming ? ArrowDownLeft : ArrowUpRight;
+              return <div key={txn.transaction_id || index} className="activity-row" data-testid={'transaction-item-' + index}>
+                <span className={incoming ? 'income' : 'expense'}><Icon size={17}/></span>
+                <div className="min-w-0"><p className="truncate font-semibold">{txn.description || txn.category}</p>
+                  <p className="text-xs text-muted-foreground">{txn.date}</p></div>
+                <strong className={incoming ? 'income' : ''}>{incoming ? '+' : '−'}{inr(txn.amount || 0)}</strong>
+              </div>;
+            }) : <p className="py-5 text-sm text-muted-foreground">{stats ? 'No transactions yet.' : 'No transactions to show.'}</p>}
+          </section>
         </div>
-
-        {/* Recent Transactions */}
-        <div className="lg:col-span-7">
-          <Card className="glass" data-testid="recent-transactions-card">
-            <CardHeader>
-              <CardTitle>Recent Transactions</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {transactions.length > 0 ? (
-                <div className="space-y-4">
-                  {transactions.map((txn, index) => (
-                    <div key={index} className="flex flex-wrap gap-2 items-center justify-between p-2 rounded-xl hover:bg-accent/50 transition-colors" data-testid={`transaction-item-${index}`}>
-                      <div className="flex items-center gap-3">
-                        <div className={`p-2 rounded-lg ${txn.type === 'income' ? 'bg-emerald-500/10' : 'bg-rose-500/10'}`}>
-                          {txn.type === 'income' ? (
-                            <ArrowUp className="w-5 h-5 text-emerald-500" />
-                          ) : (
-                            <ArrowDown className="w-5 h-5 text-rose-500" />
-                          )}
-                        </div>
-                        <div>
-                          <p className="font-semibold">{txn.description || txn.category}</p>
-                          <p className="text-sm text-muted-foreground">{txn.date}</p>
-                        </div>
-                      </div>
-                      <p className={`font-mono font-semibold ${txn.type === 'income' ? 'text-emerald-500' : 'text-rose-500'}`}>
-                        {txn.type === 'income' ? '+' : '-'}₹{(txn?.amount ?? 0).toLocaleString('en-IN')}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="py-12 text-center text-muted-foreground">
-                  <Receipt className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                  <p>No transactions yet</p>
-                  <button
-                    onClick={() => navigate('/transactions')}
-                    className="mt-4 text-primary hover:underline"
-                    data-testid="add-first-transaction"
-                  >
-                    Add your first transaction
-                  </button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+        <section className="dash-panel" data-testid="crypto-prices-card">
+          <div className="panel-heading">
+            <h2>Crypto prices</h2>
+            <button onClick={fetchCrypto} disabled={cryptoLoading}><RefreshCw size={14} className={cryptoLoading ? 'animate-spin' : ''}/>Refresh</button>
+          </div>
+          {cryptoUpdated && !cryptoError && <p className="text-xs text-muted-foreground">Fetched {cryptoUpdated.toLocaleTimeString()}</p>}
+          {cryptoError ? <p className="py-4 text-sm">Prices unavailable. Refresh to retry.</p> :
+            <div className="quote-grid">
+              {cryptoData.map((coin, index) => {
+                const change = coin.price_change_percentage_24h;
+                return <div key={coin.id || index} data-testid={'crypto-card-' + index}>
+                  <div className="flex items-center gap-2">
+                    <img loading="lazy" src={coin.image} alt="" width="22" height="22" onError={e => e.target.style.display='none'}/>
+                    <b>{coin.symbol?.toUpperCase()}</b>
+                  </div>
+                  <strong>{inr(coin.current_price)}</strong>
+                  <span className={change >= 0 ? 'income' : 'expense'}>{change == null ? '—' : (change > 0 ? '+' : '') + change.toFixed(2) + '%'} · 24h</span>
+                  <span className="text-muted-foreground">{quoteTime(coin.last_updated, false, 3)}</span>
+                </div>;
+              })}
+            </div>}
+        </section>
       </div>
-
-      {/* Crypto Prices — live, browser-direct (bypasses rate-limited backend) */}
-      <Card className="glass mb-8" data-testid="crypto-prices-card">
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between flex-wrap gap-2">
-            <span className="flex items-center gap-2 text-lg sm:text-xl">
-              <TrendingUp className="w-5 h-5" />
-              Top Cryptocurrencies
-            </span>
-            <span className="flex items-center gap-2 text-xs text-muted-foreground font-normal">
-              {cryptoUpdated && !cryptoLoading && !cryptoError && (
-                <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  Fetched · {cryptoUpdated.toLocaleTimeString()}
-                </span>
-              )}
-              <button onClick={fetchCrypto} disabled={cryptoLoading} className="flex items-center gap-1 hover:text-primary transition-colors disabled:opacity-50">
-                <RefreshCw className={`w-3 h-3 ${cryptoLoading ? 'animate-spin' : ''}`} />
-                Refresh
-              </button>
-            </span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {cryptoLoading ? (
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-4">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="p-4 rounded-xl glass-strong animate-pulse">
-                  <div className="flex items-center gap-2 mb-3">
-                    <div className="w-8 h-8 rounded-full bg-muted" />
-                    <div className="flex-1 space-y-1">
-                      <div className="h-3 w-10 bg-muted rounded" />
-                      <div className="h-2 w-16 bg-muted rounded" />
-                    </div>
-                  </div>
-                  <div className="h-5 w-20 bg-muted rounded mb-2" />
-                  <div className="h-3 w-14 bg-muted rounded" />
-                </div>
-              ))}
-            </div>
-          ) : cryptoError ? (
-            <div className="py-8 text-center text-muted-foreground">
-              <WifiOff className="w-10 h-10 mx-auto mb-3 opacity-40" />
-              <p className="mb-3">Live crypto prices temporarily unavailable.</p>
-              <button onClick={fetchCrypto} className="text-primary hover:underline">Retry now</button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-4">
-              {cryptoData.map((coin, index) => (
-                <div key={coin.id || index} className="p-4 rounded-xl glass-strong" data-testid={`crypto-card-${index}`}>
-                  <div className="flex items-center gap-2 mb-2">
-                    <img src={coin.image} alt={coin.name} className="w-8 h-8" onError={e => e.target.style.display='none'} />
-                    <div>
-                      <p className="font-semibold">{coin.symbol?.toUpperCase()}</p>
-                      <p className="text-xs text-muted-foreground">{coin.name}</p>
-                    </div>
-                  </div>
-                  <p className="text-lg [overflow-wrap:anywhere] font-mono font-bold mb-1">
-                    ₹{(coin?.current_price ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                  </p>
-                  {coin.price_usd != null && (
-                    <p className="text-xs text-muted-foreground">${coin.price_usd.toLocaleString('en-US', { maximumFractionDigits: 2 })} USD</p>
-                  )}
-                  <p className={`text-sm font-semibold ${(coin.price_change_percentage_24h || 0) > 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                    {(coin.price_change_percentage_24h || 0) > 0 ? '+' : ''}{(coin?.price_change_percentage_24h ?? 0).toFixed(2)}%
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
     </AppLayout>
   );
 };

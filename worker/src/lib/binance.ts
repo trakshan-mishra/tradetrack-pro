@@ -34,7 +34,7 @@ export async function getKrakenKlines(symbol: string, interval = 60, limit = 720
 const round = (v: number | null, d = 2): number | null => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
 
 export interface LiveCryptoPrice {
-  symbol: string; price_usd: number | null; price_inr: number | null;
+  closes_inr: number[]; symbol: string; price_usd: number | null; price_inr: number | null;
   high_24h_usd: number | null; low_24h_usd: number | null;
   change_24h_pct: number | null; volume_24h_usd: number | null;
   usd_inr: number | null; ema50_usd: number | null; ema200_usd: number | null;
@@ -68,12 +68,12 @@ export async function fetchLiveCryptoPrice(symbol: string): Promise<LiveCryptoPr
     const score = (trendScore + momentumScore) / 2;
     const signal = score >= 75 ? 'STRONG_BUY' : score >= 60 ? 'BUY' : score >= 40 ? 'NEUTRAL' : score >= 25 ? 'SELL' : 'STRONG_SELL';
     return {
-      symbol: cleanSymbol,
+      symbol: cleanSymbol, closes_inr: closes.slice(-24).map(x=>x*usdInr),
       price_usd: round(current, 6), price_inr: round(current * usdInr, 2),
       high_24h_usd: round(high24h, 6), low_24h_usd: round(low24h, 6),
       change_24h_pct: round(change24h, 2),
-      volume_24h_usd: round(volumes.slice(-24).reduce((a, b) => a + b, 0), 2),
-      usd_inr: round(usdInr, 2),
+      volume_24h_usd: round(volumes.slice(-24).reduce((a, b, i) => a + b * closes.slice(-24)[i], 0), 2),
+      usd_inr: usdInr,
       ema50_usd: round(ema50, 6), ema200_usd: round(ema200, 6),
       rsi: round(rsi14, 2),
       macd_line: round(macdLine, 6), signal_line: round(signalLine, 6), macd_histogram: round(macdHist, 6),

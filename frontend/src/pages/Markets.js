@@ -1,3 +1,4 @@
+import { rupees, quoteTime } from '../utils/quotes';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -148,7 +149,7 @@ const Markets = () => {
 
         <TabsContent value="crypto" className="mt-4">
           {cryptoLoading && displayedCrypto.length === 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="market-grid grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
               {Array.from({ length: 8 }).map((_, i) => (
                 <Card key={i} className="glass"><CardContent className="p-4 animate-pulse">
                   <div className="flex items-start justify-between mb-2">
@@ -170,7 +171,7 @@ const Markets = () => {
           ) : displayedCrypto.length > 0 ? (
             <>
               {searchQuery && <p className="text-sm text-muted-foreground mb-3">Live results for "{searchQuery}"</p>}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              <div className="market-grid grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                 {displayedCrypto.map((coin, i) => {
                   const change = coin.price_change_percentage_24h || 0;
                   const isUp = change >= 0;
@@ -186,10 +187,9 @@ const Markets = () => {
                           <Badge value={change} />
                         </div>
                         {coin.current_price ? (
-                          <p className="text-xl font-mono font-bold mb-1">₹{coin.current_price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
+                          <p className="text-xl font-mono font-bold mb-1">{rupees(coin.current_price)}</p>
                         ) : <p className="text-xs text-muted-foreground mb-2">Loading...</p>}
-                        {coin.price_usd != null && <p className="text-xs text-muted-foreground">${coin.price_usd.toLocaleString('en-US', { maximumFractionDigits: 4 })} USD</p>}
-                        {coin.last_updated && <p className="text-xs text-muted-foreground">As of {new Date(coin.last_updated).toLocaleString()}</p>}
+                        <p className="text-xs text-muted-foreground">{quoteTime(coin.last_updated, false, 3)}</p>
                         {spark.length > 0 && <ResponsiveContainer width="100%" height={40}><LineChart data={spark}><Line isAnimationActive={false} type="monotone" dataKey="value" stroke={isUp ? '#10b981' : '#ef4444'} strokeWidth={1.5} dot={false} /></LineChart></ResponsiveContainer>}
                         <p className="text-xs text-muted-foreground text-center mt-2 flex items-center justify-center gap-1"><ExternalLink className="w-3 h-3" />Full chart</p>
                       </CardContent>
@@ -200,19 +200,19 @@ const Markets = () => {
               {!searchQuery && displayLimit < 100 && cryptoData.length >= displayLimit && (
                 <div className="mt-4 text-center">
                   <Button onClick={() => setDisplayLimit(d => d + 20)} disabled={cryptoLoading}>
-                    {cryptoLoading ? 'Loading...' : 'Load More'}
+                    {cryptoLoading ? 'Quotes unavailable' : 'Load More'}
                   </Button>
                 </div>
               )}
             </>
           ) : (
-            <Card className="glass"><CardContent className="p-16 text-center"><Bitcoin className="w-12 h-12 mx-auto mb-4 opacity-30" /><p>{searchQuery && !isSearching ? `No results for "${searchQuery}"` : 'Loading...'}</p></CardContent></Card>
+            <Card className="glass"><CardContent className="p-16 text-center"><Bitcoin className="w-12 h-12 mx-auto mb-4 opacity-30" /><p>{searchQuery && !isSearching ? `No results for "${searchQuery}"` : 'Quotes unavailable'}</p></CardContent></Card>
           )}
         </TabsContent>
 
         <TabsContent value="stocks" className="mt-4">
           {stocksLoading && !stockData.length ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="market-grid grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
               {Array.from({ length: 8 }).map((_, i) => (
                 <Card key={i} className="glass"><CardContent className="p-4 animate-pulse">
                   <div className="flex items-start justify-between mb-2"><div className="space-y-1"><div className="h-3 w-12 bg-muted rounded" /><div className="h-2 w-20 bg-muted rounded" /></div><div className="h-4 w-12 bg-muted rounded" /></div>
@@ -227,7 +227,7 @@ const Markets = () => {
               <Button size="sm" onClick={() => fetchMarketData()} className="gap-1"><RefreshCw className="w-4 h-4" />Retry</Button>
             </CardContent></Card>
           ) : filteredStocks.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="market-grid grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
               {filteredStocks.map((stock, i) => (
                 <Card key={i} className="glass hover-lift cursor-pointer hover:border-primary/50 transition-all" onClick={() => navigate(`/markets/asset/${stock.symbol}?type=stock`)}>
                   <CardContent className="p-4">
@@ -235,22 +235,22 @@ const Markets = () => {
                       <div><div className="flex items-center gap-1.5"><p className="font-bold">{stock.symbol}</p><span className="text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary">{stock.exchange}</span></div><p className="text-xs text-muted-foreground">{stock.name}</p></div>
                       <Badge value={stock.change_percent} />
                     </div>
-                    <p className="text-xl font-mono font-bold mb-1">₹{stock.price?.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
+                    <p className="text-xl font-mono font-bold mb-1">{rupees(stock.price)}</p>
                     <p className={`text-sm font-mono ${stock.change >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>{stock.change >= 0 ? '+' : '−'}₹{Math.abs(stock.change||0).toFixed(2)}</p>
-                    {stock.quoted_at && <p className="text-xs text-muted-foreground">As of {new Date(stock.quoted_at).toLocaleString()}</p>}
+                    {stock.quoted_at && <p className="text-xs text-muted-foreground">{quoteTime(stock.quoted_at, stock.closed)}</p>}
                     <p className="text-xs text-muted-foreground text-center mt-3 flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />Click for AI analysis</p>
                   </CardContent>
                 </Card>
               ))}
             </div>
           ) : (
-            <Card className="glass"><CardContent className="p-16 text-center"><BarChart3 className="w-12 h-12 mx-auto mb-4 opacity-30" /><p>{searchQuery ? 'No stocks found' : 'Loading...'}</p></CardContent></Card>
+            <Card className="glass"><CardContent className="p-16 text-center"><BarChart3 className="w-12 h-12 mx-auto mb-4 opacity-30" /><p>{searchQuery ? 'No stocks found' : 'Quotes unavailable'}</p></CardContent></Card>
           )}
         </TabsContent>
 
         <TabsContent value="commodities" className="mt-4">
           {commoditiesLoading && !commodityData.length ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="market-grid grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
               {Array.from({ length: 8 }).map((_, i) => (
                 <Card key={i} className="glass"><CardContent className="p-4 animate-pulse">
                   <div className="flex items-start justify-between mb-2"><div className="space-y-1"><div className="h-3 w-16 bg-muted rounded" /><div className="h-2 w-12 bg-muted rounded" /></div><div className="h-4 w-12 bg-muted rounded" /></div>
@@ -265,7 +265,7 @@ const Markets = () => {
               <Button size="sm" onClick={() => fetchMarketData()} className="gap-1"><RefreshCw className="w-4 h-4" />Retry</Button>
             </CardContent></Card>
           ) : filteredCommodities.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="market-grid grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
               {filteredCommodities.map((c, i) => (
                 <Card key={i} className="glass hover-lift cursor-pointer hover:border-primary/50 transition-all" onClick={() => navigate(`/markets/asset/${c.symbol}?type=commodity`)}>
                   <CardContent className="p-4">
@@ -273,10 +273,9 @@ const Markets = () => {
                       <div><p className="font-bold text-sm">{c.name}</p><p className="text-xs text-muted-foreground">{c.unit}</p></div>
                       <Badge value={c.change_percent} />
                     </div>
-                    <p className="text-xl font-mono font-bold mb-1">₹{c.price?.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
-                    {c.price_usd && <p className="text-xs text-muted-foreground">${c.price_usd} USD</p>}
+                    <p className="text-xl font-mono font-bold mb-1">{rupees(c.price)}{c.unit && <span className="text-xs font-normal"> / {c.unit}</span>}</p>
                     <p className={`text-sm font-mono mt-1 ${(c.change||0) >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>{(c.change||0) >= 0 ? '+' : '−'}₹{Math.abs(c.change||0).toFixed(2)}</p>
-                    {c.quoted_at && <p className="text-xs text-muted-foreground">As of {new Date(c.quoted_at).toLocaleString()}</p>}
+                    {c.quoted_at && <p className="text-xs text-muted-foreground">{quoteTime(c.quoted_at, c.closed)}</p>}
                     <p className="text-xs text-muted-foreground text-center mt-3 flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />Click for AI analysis</p>
                   </CardContent>
                 </Card>
@@ -294,7 +293,7 @@ const Markets = () => {
 
       <Card className="glass"><CardContent className="p-3">
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs">
-          {[['Sources','CoinGecko • Binance • Yahoo Finance'],['Updates','Every 60 seconds'],['Currency','Indian Rupee (₹)']].map(([k,v])=>(
+          {[['Sources','CoinGecko • Kraken • Yahoo Finance'],['Updates','Every 60 seconds'],['Currency','Indian Rupee (₹)']].map(([k,v])=>(
             <div key={k}><p className="text-muted-foreground">{k}</p><p className="font-medium">{v}</p></div>
           ))}
         </div>
@@ -335,8 +334,6 @@ const Markets = () => {
                 ] : [
                   ['Symbol', selectedItem.symbol],
                   ['Unit', selectedItem.unit],
-                  ['USD Price', `$${selectedItem.price_usd || 'N/A'}`],
-                  ['Change ₹', `${(selectedItem.change||0) >= 0 ? '+' : ''}₹${Math.abs(selectedItem.change||0).toFixed(2)}`],
                 ]).map(([label, value]) => (
                   <div key={label} className="p-3 rounded-lg glass-strong">
                     <p className="text-xs text-muted-foreground">{label}</p>

@@ -1,24 +1,21 @@
 import { cacheSet, cacheGet } from './cache';
 
-export async function getLiveUsdInr(): Promise<number> {
-  const cached = cacheGet<number>('usd_inr');
+type Fx = { rate: number; asOf: number };
+export async function exchangeRate(): Promise<Fx> {
+  const cached = cacheGet<Fx>('fx_quote');
   if (cached) return cached;
+  const res = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/INR%3DX?interval=1m&range=1d', {
+    headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error('FX feed unavailable');
+  const data = await res.json() as {chart:{result:{meta:{regularMarketPrice:number;regularMarketTime:number}}[]}};
+  const meta = data.chart.result[0].meta;
+  const quote = {rate:meta.regularMarketPrice, asOf:meta.regularMarketTime * 1000};
+  if (!(quote.rate > 0 && quote.asOf > Date.now() - 4 * 86400000)) throw new Error('Missing recent INR rate');
+  cacheSet('fx_quote',quote,30);
+  return quote;
+}
 
-  for (const url of [
-    'https://api.exchangerate-api.com/v4/latest/USD',
-    'https://open.er-api.com/v6/latest/USD',
-  ]) {
-    try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
-      if (r.ok) {
-        const data = await r.json() as { rates?: { INR?: number } };
-        const rate = data?.rates?.INR;
-        if (rate && rate > 0) {
-          cacheSet('usd_inr', rate, 600);
-          return rate;
-        }
-      }
-    } catch { /* try next */ }
-  }
-  return 95.75;
+export async function getLiveUsdInr(): Promise<number> {
+  return (await exchangeRate()).rate;
 }

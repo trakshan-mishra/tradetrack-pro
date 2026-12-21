@@ -1,43 +1,30 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, TrendingUp, Compass, Brain, Settings } from 'lucide-react';
+import { LayoutGrid, ChartNoAxesCombined, Compass, Sparkles, Settings } from 'lucide-react';
 
-const MobileNav = () => {
-  const location = useLocation();
+const destinations = [
+  ['/dashboard', LayoutGrid, 'Home'],
+  ['/discover', Compass, 'Discover'],
+  ['/markets', ChartNoAxesCombined, 'Markets'],
+  ['/ai-chat', Sparkles, 'AI chat'],
+  ['/settings', Settings, 'Settings'],
+];
 
-  const navItems = [
-    { path: '/dashboard', icon: LayoutDashboard, label: 'Home' },
-    { path: '/discover', icon: Compass, label: 'Discover' },
-    { path: '/markets', icon: TrendingUp, label: 'Markets' },
-    { path: '/ai-chat', icon: Brain, label: 'AI' },
-    { path: '/settings', icon: Settings, label: 'Settings' },
-  ];
-
-  const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + '/');
-
+export default function MobileNav() {
+  const { pathname } = useLocation();
   return (
-    <nav className="fixed bottom-0 left-0 right-0 border-t border-border/50 glass-strong z-50 lg:hidden safe-bottom-nav">
-      <div className="flex justify-around items-center h-14">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.path}
-              to={item.path}
-              className={`flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-lg transition-all min-w-[48px] ${
-                isActive(item.path)
-                  ? 'text-primary'
-                  : 'text-muted-foreground'
-              }`}
-            >
-              <Icon className="w-5 h-5" />
-              <span className="text-[9px] font-medium">{item.label}</span>
-            </Link>
-          );
-        })}
-      </div>
+    <nav className="mobile-dock lg:hidden" aria-label="Main navigation">
+      {destinations.map(([path, Icon, label]) => {
+        const active = pathname === path || pathname.startsWith(path + '/') ||
+          (pathname === '/demo' && path === '/dashboard');
+        return (
+          <Link key={path} to={pathname === '/demo' && active ? '/demo' : path}
+            aria-current={active ? 'page' : undefined}>
+            <Icon size={21} strokeWidth={active ? 2.3 : 1.8} />
+            <span>{label}</span>
+          </Link>
+        );
+      })}
     </nav>
   );
-};
-
-export default MobileNav;
+}

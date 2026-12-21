@@ -1,15 +1,31 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import { getCryptoPrices, searchCrypto, getStocks, getCommodities, searchYfinanceGlobal, getStocks as getStockList, getCommodities as getCommodityList } from '../lib/market';
+import { getAsset, getCryptoPrices, searchCrypto, getStocks, getCommodities, searchYfinanceGlobal, getStocks as getStockList, getCommodities as getCommodityList } from '../lib/market';
 import { getPolymarketSentiment } from '../lib/polymarket';
 import { fetchLiveCryptoPrice } from '../lib/binance';
 import { callLlm } from '../lib/gemini';
-import { getLiveUsdInr } from '../lib/fx';
+import { exchangeRate } from '../lib/fx';
 
 const marketRoutes = new Hono<AppEnv>();
 
+marketRoutes.use('*', async (c, next) => {
+  await next();
+  c.header('Cache-Control','no-store');
+});
+
+marketRoutes.get('/fx', async c => {
+  try { return c.json(await exchangeRate()); }
+  catch { return c.json({ detail: 'Exchange rate unavailable' }, 503); }
+});
+
+marketRoutes.get('/asset/:kind/:symbol', async c => {
+  const row = await getAsset(c.req.param('symbol'), c.req.param('kind'));
+  return row ? c.json(row) : c.json({ detail:'Quote unavailable' },404);
+});
+
 marketRoutes.get('/crypto', async (c) => {
-  const limit = Number(c.req.query('limit') ?? '20');
+  const count = Number(c.req.query('limit'));
+  const limit = Number.isInteger(count) && count > 0 ? Math.min(count,100) : 20;
   return c.json(await getCryptoPrices(limit));
 });
 
@@ -70,25 +86,22 @@ marketRoutes.get('/crypto/predict/:symbol', async (c) => {
       });
     }
   }
+  const money = (amount:number|null|undefined) => amount == null ? 'Unavailable' : '₹' + (amount * live.usd_inr!).toLocaleString('en-IN',{maximumFractionDigits:6});
   const today = new Date().toUTCString();
   const prompt = `LIVE DATA — ${symbol} — ${today}
 
-PRICE:
-  Current: $${Number(live.price_usd).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+PRICE IN INDIAN RUPEES:
+  Current: ${money(live.price_usd)}
   24H Change: ${fmt(live.change_24h_pct)}%
-  24H High: $${fmt(live.high_24h_usd)}  |  Low: $${fmt(live.low_24h_usd)}
-  Volume 24H: $${fmt(live.volume_24h_usd, 0)}
-
-INDICATORS:
+  24H High: ${money(live.high_24h_usd)}  |  Low: ${money(live.low_24h_usd)}
+  24H turnover: ${money(live.volume_24h_usd)}
   RSI(14): ${fmt(live.rsi)}
-  EMA50: $${fmt(live.ema50_usd)}  |  EMA200: $${fmt(live.ema200_usd)}
-  MACD: ${fmt(live.macd_line, 6)}
+  EMA50: ${money(live.ema50_usd)}  |  EMA200: ${money(live.ema200_usd)}
+  MACD: ${money(live.macd_line)}
   BB Width: ${fmt(live.bb_width_pct)}%
-  ATR: $${fmt(live.atr, 4)}
-
-KEY LEVELS:
-  Fib 0.382: $${fib['0.382'] ?? 0}   Fib 0.618: $${fib['0.618'] ?? 0}
-  Pivot R1: $${pivots.resistance_1 ?? 0}   Pivot S1: $${pivots.support_1 ?? 0}
+  ATR: ${money(live.atr)}
+  Fib 0.382: ${money(fib['0.382'])}   Fib 0.618: ${money(fib['0.618'])}
+  Pivot R1: ${money(pivots.resistance_1)}   Pivot S1: ${money(pivots.support_1)}
 
 SIGNAL: ${live.signal}  |  Score: ${fmt(live.overall_score, 0)}/100
 ${polyContext}
@@ -100,12 +113,13 @@ Based on this LIVE data + sentiment:
 5. **Risk/Reward ratio**
 6. **Sentiment Analysis** (from prediction markets if available)
 7. **Final Recommendation** — Buy/Hold/Sell`;
-  const system = 'You are a professional cryptocurrency analyst. Use ONLY the live market data provided. Also use Google Search to validate with latest news.';
+  const system = 'Give all monetary figures in Indian rupees (₹) only. You are a professional cryptocurrency analyst. Use ONLY the live market data provided. Also use Google Search to validate with latest news.';
   const analysis = await callLlm(c.env.AI, system, prompt, { maxTokens: 4096, useSearch: true, geminiKeys: [c.env.GEMINI_API_KEYS, c.env.GEMINI_API_KEY].filter(Boolean).join(",") || undefined });
   return c.json({
     symbol,
     timestamp: new Date().toISOString(),
     live_data: live,
+    indicators: live,
     prediction: analysis,
     polymarket: polyData,
   });
@@ -114,16 +128,15 @@ Based on this LIVE data + sentiment:
 // ── Stock prediction ──────────────────────────────────────────────────────────
 marketRoutes.get('/stocks/predict/:symbol', async (c) => {
   const symbol = c.req.param('symbol').toUpperCase();
-  const stocks = await getStocks();
-  const stock = stocks.find((s) => s.symbol === symbol);
+  const stock = await getAsset(symbol,'stocks');
   if (!stock) return c.json({ detail: `Stock ${symbol} not found` }, 404);
-  const usdInr = await getLiveUsdInr();
+
   const today = new Date().toUTCString();
-  const prompt = `LIVE DATA — ${stock.name} (${symbol}) — ${today}
+  const prompt = `Latest quote — ${stock.name} (${symbol}) — ${stock.quoted_at}
 
 PRICE (INR):
   Current: ₹${stock.price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-  Change: ${stock.change >= 0 ? '+' : ''}₹${Math.abs(stock.change).toFixed(2)} (${stock.change_percent >= 0 ? '+' : ''}${stock.change_percent}%)
+  Change: ${stock.change >= 0 ? '+' : '−'}₹${Math.abs(stock.change).toFixed(2)} (${stock.change_percent >= 0 ? '+' : ''}${stock.change_percent}%)
   Day High: ₹${stock.high.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
   Day Low: ₹${stock.low.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
   Volume: ${stock.volume.toLocaleString('en-IN')}
@@ -135,7 +148,7 @@ Based on this live data and Google Search for latest news:
 4. **Fundamental Analysis** (earnings, sector, competition)
 5. **Bull Case & Bear Case**
 6. **Recommendation** — Buy/Hold/Sell with targets`;
-  const system = 'You are a professional equity analyst focused on Indian and global markets. Use Google Search for latest news and earnings data.';
+  const system = 'Give all monetary figures in Indian rupees (₹) only. You are a professional equity analyst focused on Indian and global markets. Use Google Search for latest news and earnings data.';
   const analysis = await callLlm(c.env.AI, system, prompt, { maxTokens: 4096, useSearch: true, geminiKeys: [c.env.GEMINI_API_KEYS, c.env.GEMINI_API_KEY].filter(Boolean).join(",") || undefined });
   return c.json({ symbol, name: stock.name, prediction: analysis });
 });
@@ -147,11 +160,11 @@ marketRoutes.get('/commodities/predict/:symbol', async (c) => {
   const commodity = commodities.find((c) => c.symbol === symbol || c.name.toUpperCase() === symbol);
   if (!commodity) return c.json({ detail: `Commodity ${symbol} not found` }, 404);
   const today = new Date().toUTCString();
-  const prompt = `LIVE DATA — ${commodity.name} (${commodity.symbol}) — ${today}
+  const prompt = `Latest quote — ${commodity.name} (${commodity.symbol}) per ${commodity.unit} — ${commodity.quoted_at}
 
 PRICE (INR):
   Current: ₹${commodity.price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-  Change: ${commodity.change >= 0 ? '+' : ''}₹${Math.abs(commodity.change).toFixed(2)} (${commodity.change_percent >= 0 ? '+' : ''}${commodity.change_percent}%)
+  Change: ${commodity.change >= 0 ? '+' : '−'}₹${Math.abs(commodity.change).toFixed(2)} (${commodity.change_percent >= 0 ? '+' : ''}${commodity.change_percent}%)
   Day High: ₹${commodity.high.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
   Day Low: ₹${commodity.low.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
 
@@ -163,7 +176,7 @@ Based on this live data and Google Search for latest news:
 5. **Geopolitical Impact**
 6. **Impact on Indian markets** (INR, inflation, sectors)
 7. **Recommendation** — Buy/Hold/Sell`;
-  const system = 'You are a professional commodity analyst. Use Google Search for latest supply/demand news and geopolitical developments.';
+  const system = 'Give all monetary figures in Indian rupees (₹) only. You are a professional commodity analyst. Use Google Search for latest supply/demand news and geopolitical developments.';
   const analysis = await callLlm(c.env.AI, system, prompt, { maxTokens: 4096, useSearch: true, geminiKeys: [c.env.GEMINI_API_KEYS, c.env.GEMINI_API_KEY].filter(Boolean).join(",") || undefined });
   return c.json({ symbol: commodity.symbol, name: commodity.name, prediction: analysis });
 });

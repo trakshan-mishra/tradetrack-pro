@@ -1,5 +1,5 @@
 import { cacheSet, cacheGet } from './cache';
-import { getLiveUsdInr } from './fx';
+import { exchangeRate } from './fx';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
@@ -56,27 +56,8 @@ const DEFAULT_COMMODITIES: Record<string, string> = {
   'ZW=F': 'Wheat', 'ZC=F': 'Corn', 'ZS=F': 'Soybeans', 'KC=F': 'Coffee',
   'SB=F': 'Sugar', 'CC=F': 'Cocoa', 'CT=F': 'Cotton',
   'LE=F': 'Live Cattle', 'GF=F': 'Feeder Cattle',
-  'ZN=F': 'US 10Y Treasury', 'ZB=F': 'US 30Y Treasury',
+
 };
-
-const PRICE_FIELDS = ['current_price', 'high_24h', 'low_24h', 'ath', 'atl', 'price_change_24h'];
-const VOLUME_FIELDS = ['market_cap', 'total_volume', 'fully_diluted_valuation'];
-
-// ── Binance fallback metadata (replaces the ₹0 mock) ──────────────────────────
-const BINANCE_FALLBACK: [string, string, string, string][] = [
-  ['BTC', 'bitcoin', 'Bitcoin', 'https://assets.coingecko.com/coins/images/1/large/bitcoin.png'],
-  ['ETH', 'ethereum', 'Ethereum', 'https://assets.coingecko.com/coins/images/279/large/ethereum.png'],
-  ['BNB', 'binancecoin', 'BNB', 'https://assets.coingecko.com/coins/images/825/large/bnb-icon.png'],
-  ['SOL', 'solana', 'Solana', 'https://assets.coingecko.com/coins/images/4128/large/solana.png'],
-  ['XRP', 'ripple', 'XRP', 'https://assets.coingecko.com/coins/images/44/large/xrp-symbol-white-128.png'],
-  ['DOGE', 'dogecoin', 'Dogecoin', 'https://assets.coingecko.com/coins/images/5/large/dogecoin.png'],
-  ['ADA', 'cardano', 'Cardano', 'https://assets.coingecko.com/coins/images/975/large/cardano.png'],
-  ['AVAX', 'avalanche-2', 'Avalanche', 'https://assets.coingecko.com/coins/images/12559/large/Avalanche_Circle_Red.png'],
-  ['TRX', 'tron', 'TRON', 'https://assets.coingecko.com/coins/images/1094/large/tron-logo.png'],
-  ['LINK', 'chainlink', 'Chainlink', 'https://assets.coingecko.com/coins/images/877/large/chainlink-new-logo.png'],
-  ['DOT', 'polkadot', 'Polkadot', 'https://assets.coingecko.com/coins/images/12171/large/polkadot.png'],
-  ['MATIC', 'matic-network', 'Polygon', 'https://assets.coingecko.com/coins/images/4713/large/polygon.png'],
-];
 
 interface Coin {
   id: string; symbol: string; name: string; image?: string;
@@ -85,28 +66,6 @@ interface Coin {
   price_change_percentage_24h?: number; high_24h?: number; low_24h?: number;
   sparkline_in_7d?: { price: number[] };
   [key: string]: unknown;
-}
-
-function convertCryptoToInr(data: Coin[], usdInr: number): Coin[] {
-  for (const coin of data) {
-    coin.price_usd = coin.current_price;
-    coin.market_cap_usd = coin.market_cap;
-    for (const f of PRICE_FIELDS) {
-      if (coin[f] != null) {
-        const raw = coin[f] as number;
-        const decimals = Math.abs(raw) < 1 ? 4 : 2;
-        const mult = 10 ** decimals;
-        coin[f] = Math.round(raw * usdInr * mult) / mult;
-      }
-    }
-    for (const f of VOLUME_FIELDS) {
-      if (coin[f] != null) coin[f] = Math.round((coin[f] as number) * usdInr);
-    }
-    if (coin.sparkline_in_7d?.price) {
-      coin.sparkline_in_7d.price = coin.sparkline_in_7d.price.map((p) => round2(p * usdInr));
-    }
-  }
-  return data;
 }
 
 // Real-time Kraken fallback — works from Cloudflare Worker IPs (Binance blocks them 403).
@@ -125,11 +84,12 @@ const KRAKEN_PAIRS: Record<string, [string, string, string, string]> = {
 
 async function getKrakenFallbackCrypto(limit: number): Promise<Coin[]> {
   try {
-    const usdInr = await getLiveUsdInr();
+    const fx = await exchangeRate();
+    const usdInr = fx.rate;
     const entries = Object.entries(KRAKEN_PAIRS).slice(0, Math.min(limit, Object.keys(KRAKEN_PAIRS).length));
     const pairNames = entries.map(([, v]) => v[0]).join(',');
     const r = await fetch(`https://api.kraken.com/0/public/Ticker?pair=${pairNames}`, {
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(3500),
     });
     if (!r.ok) throw new Error(`Kraken ${r.status}`);
     const data = await r.json() as { result?: Record<string, { c: string[]; p: string[]; l: string[]; h: string[]; v: string[] }> };
@@ -138,15 +98,15 @@ async function getKrakenFallbackCrypto(limit: number): Promise<Coin[]> {
       const [pair, cid, name, image] = meta;
       const row = data.result![pair] || data.result![`${pair}USDT`];
       const priceUsd = row ? parseFloat(row.c[0]) : 0;
-      const prevClose = row ? parseFloat(row.p[1]) : priceUsd;
+
       return {
         id: cid, symbol: base.toLowerCase(), name, image,
         current_price: round2(priceUsd * usdInr),
-        price_usd: priceUsd,
-        market_cap: Math.round((row ? parseFloat(row.v[1]) : 0) * priceUsd * usdInr),
-        total_volume: Math.round((row ? parseFloat(row.v[0]) : 0) * priceUsd * usdInr),
+        price_usd: priceUsd, fx_at: new Date(fx.asOf).toISOString(), fetched_at: new Date().toISOString(), _source: "Kraken",
+
+        total_volume: Math.round((row ? parseFloat(row.v[1]) : 0) * priceUsd * usdInr),
         market_cap_rank: undefined,
-        price_change_percentage_24h: prevClose ? (priceUsd - prevClose) / prevClose * 100 : 0,
+
         high_24h: round2((row ? parseFloat(row.h[1]) : priceUsd) * usdInr),
         low_24h: round2((row ? parseFloat(row.l[1]) : priceUsd) * usdInr),
         sparkline_in_7d: { price: [] },
@@ -158,24 +118,46 @@ async function getKrakenFallbackCrypto(limit: number): Promise<Coin[]> {
   }
 }
 
+async function getCoinbaseCrypto(limit: number): Promise<Coin[]> {
+  const fx = await exchangeRate().catch(() => null);
+  if (!fx) return [];
+  const markets = Object.entries(KRAKEN_PAIRS).slice(0, Math.min(limit, 6));
+  const quotes = await Promise.all(markets.map(async ([symbol, [, id, name, image]]) => {
+    try {
+      const response = await fetch(`https://api.exchange.coinbase.com/products/${symbol}-USD/ticker`, {
+        headers: { 'User-Agent': 'TradeTrackWorker/1.0' }, signal: AbortSignal.timeout(3500),
+      });
+      if (!response.ok) return null;
+      const quote = await response.json() as {price: string; time: string};
+      const price = Number(quote.price);
+      if (!(price > 0 && Number.isFinite(Date.parse(quote.time)))) return null;
+      return {
+        id, name, image, symbol: symbol.toLowerCase(), current_price: price * fx.rate,
+        last_updated: quote.time, fx_at: new Date(fx.asOf).toISOString(), _source: 'Coinbase',
+      } satisfies Coin;
+    } catch { return null; }
+  }));
+  return quotes.filter(quote => quote != null);
+}
+
 export async function getCryptoPrices(limit = 20): Promise<Coin[]> {
   const cacheKey = `crypto_inr_${limit}`;
   const cached = cacheGet<Coin[]>(cacheKey);
   if (cached) return cached;
   try {
-    const usdInr = await getLiveUsdInr();
     const params = new URLSearchParams({
-      vs_currency: 'usd', order: 'market_cap_desc',
+      vs_currency: 'inr', order: 'market_cap_desc',
       per_page: String(Math.min(limit, 100)), page: '1',
       sparkline: 'false', price_change_percentage: '24h,7d',
     });
     const resp = await fetch(`https://api.coingecko.com/api/v3/coins/markets?${params}`, {
       headers: { Accept: 'application/json', 'User-Agent': 'TradeTrackWorker/1.0' },
+      signal: AbortSignal.timeout(3000),
     });
     if (resp.ok) {
-      const data = convertCryptoToInr(await resp.json() as Coin[], usdInr);
+      const data = (await resp.json() as Coin[]).filter(c => c.current_price > 0);
       if (data.length && (data[0].current_price || 0) > 0) {
-        cacheSet(cacheKey, data, 120);
+        cacheSet(cacheKey, data, 15);
         return data;
       }
     }
@@ -184,15 +166,16 @@ export async function getCryptoPrices(limit = 20): Promise<Coin[]> {
   }
   const kraken = await getKrakenFallbackCrypto(limit);
   if (kraken.length) {
-    cacheSet(cacheKey, kraken, 60);
+    cacheSet(cacheKey, kraken, 10);
     return kraken;
   }
-  return cached ?? [];
+  const coinbase = await getCoinbaseCrypto(limit);
+  if (coinbase.length) cacheSet(cacheKey, coinbase, 10);
+  return coinbase;
 }
 
 export async function searchCrypto(query: string): Promise<{ coins: Coin[] }> {
   try {
-    const usdInr = await getLiveUsdInr();
     const searchResp = await fetch(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(query)}`, {
       headers: { Accept: 'application/json' },
     });
@@ -202,12 +185,12 @@ export async function searchCrypto(query: string): Promise<{ coins: Coin[] }> {
     const ids = coins.map((c) => c.id).join(',');
     const priceResp = await fetch(
       `https://api.coingecko.com/api/v3/coins/markets?${new URLSearchParams({
-        vs_currency: 'usd', ids, order: 'market_cap_desc',
+        vs_currency: 'inr', ids, order: 'market_cap_desc',
         sparkline: 'true', price_change_percentage: '24h,7d',
       })}`,
       { headers: { Accept: 'application/json' } },
     );
-    if (priceResp.ok) return { coins: convertCryptoToInr(await priceResp.json() as Coin[], usdInr) };
+    if (priceResp.ok) return { coins: await priceResp.json() as Coin[] };
     return { coins };
   } catch (e) {
     console.error('Crypto search error', e);
@@ -218,61 +201,85 @@ export async function searchCrypto(query: string): Promise<{ coins: Coin[] }> {
 interface StockRow {
   symbol: string; name: string; price: number; price_usd: number | null;
   change: number; change_percent: number; high: number; low: number;
-  volume: number; currency: string; quoted_at?: string; exchange?: string;
+  volume: number; currency: string; exchange: string; quoted_at: string;
+  fx_at?: string; closed: boolean; unit?: string; history?: number[];
 }
 
-async function fetchSingle(sym: string, name: string, usdInr: number): Promise<StockRow | null> {
-  try {
-    const r = await fetch(
-      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}`,
-      { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' } },
-    );
-    if (!r.ok) return null;
-    const data = await r.json() as { chart?: { result?: Array<{ meta?: Record<string, unknown> }> } };
-    const result = data?.chart?.result?.[0];
-    if (!result?.meta) return null;
-    const meta = result.meta as Record<string, number | string>;
-    const price = meta.regularMarketPrice as number;
-    const prev = (meta.previousClose || meta.chartPreviousClose || 1) as number;
-    if (price == null) return null;
-    const clean = sym.replace('.NS', '').replace('.BO', '');
-    const currency = (meta.currency as string) ?? 'USD';
-    const isIndianStock = sym.endsWith('.NS') || sym.endsWith('.BO');
-    const mult = isIndianStock ? 1 : usdInr;
-    return {
-      symbol: clean, name,
-      exchange: String(meta.exchangeName || ''),
-      quoted_at: meta.regularMarketTime ? new Date(Number(meta.regularMarketTime) * 1000).toISOString() : undefined,
-      price: round2(price * mult),
-      price_usd: isIndianStock ? null : round2(price),
-      change: round2((price - prev) * mult),
-      change_percent: round2((price - prev) / prev * 100),
-      high: round2((meta.regularMarketDayHigh as number ?? price) * mult),
-      low: round2((meta.regularMarketDayLow as number ?? price) * mult),
-      volume: meta.regularMarketVolume as number ?? 0,
-      currency: 'INR',
-    };
-  } catch (e) {
-    console.warn(`Yahoo chart fetch failed for ${sym}`, e);
-    return null;
+const units: Record<string,string> = {
+  'GC=F':'troy oz','SI=F':'troy oz','PL=F':'troy oz','PA=F':'troy oz',
+  'CL=F':'barrel','BZ=F':'barrel','NG=F':'MMBtu','HG=F':'lb',
+  'ZW=F':'bushel','ZC=F':'bushel','ZS=F':'bushel','CC=F':'tonne',
+  'KC=F':'lb','SB=F':'lb','CT=F':'lb','LE=F':'lb','GF=F':'lb',
+};
+
+type Spark = {
+  meta: {
+    currency:string; regularMarketPrice:number; regularMarketTime:number;
+    previousClose:number; chartPreviousClose:number; exchangeName:string;
+    regularMarketDayHigh:number; regularMarketDayLow:number; regularMarketVolume:number;
+    currentTradingPeriod?:{regular:{start:number;end:number}};
+  };
+  indicators?:{quote?:{close?:number[]}[]};
+};
+
+async function batch(symbols:string[]) {
+  const query = new URLSearchParams({symbols:symbols.join(','),range:'1d',interval:'5m'});
+  const response = await fetch('https://query1.finance.yahoo.com/v7/finance/spark?' + query, {
+    headers:{'User-Agent':'Mozilla/5.0'}, signal:AbortSignal.timeout(6000),
+  });
+  if (!response.ok) throw new Error('Yahoo Finance unavailable');
+  const data = await response.json() as {spark:{result:{symbol:string; response:Spark[]}[]}};
+  return data.spark.result.map(row => [row.symbol, row.response[0]] as const);
+}
+
+async function fetchMarketData(symbols: string[], names: Record<string, string> = {}, history = false): Promise<StockRow[]> {
+  // Limit upstream requests and isolate a failed batch from the other exchanges.
+  const groups = [];
+  for (let i=0; i<symbols.length; i+=15) groups.push(batch(symbols.slice(i,i+15)).catch(() => []));
+  const [quotes, fx] = await Promise.all([Promise.all(groups), exchangeRate().catch(() => null)]);
+  const rows = new Map(quotes.flat());
+  const results:StockRow[] = [];
+  for (const sym of symbols) {
+    const row = rows.get(sym);
+    const m = row?.meta;
+    if (!m || !(m.regularMarketPrice > 0 && m.regularMarketTime > 0)) continue;
+    const native = m.currency === 'INR';
+    if (!native && (!fx || !['USX','USD'].includes(m.currency))) continue;
+    // Yahoo reports agricultural futures in US cents per underlying unit.
+    const mult = native ? 1 : fx!.rate / (m.currency === 'USX' ? 100 : 1);
+    const prev = m.previousClose || m.chartPreviousClose;
+    if (!(prev > 0)) continue;
+    const price = m.regularMarketPrice;
+    const session = m.currentTradingPeriod?.regular;
+    const now = Date.now()/1000;
+    const clean = sym.replace(/\.(NS|BO)$/, '');
+    results.push({
+      symbol: clean, name:names[sym] || clean, exchange:m.exchangeName, currency:'INR',
+      unit:units[sym], quoted_at:new Date(m.regularMarketTime*1000).toISOString(),
+      closed:!!session && (now < session.start || now >= session.end),
+      fx_at:native ? undefined : new Date(fx!.asOf).toISOString(),
+      price:round2(price*mult), price_usd:native ? null : price * mult / fx!.rate,
+      change:round2((price-prev)*mult), change_percent:round2((price-prev)*100/prev),
+      high:round2((m.regularMarketDayHigh ?? price)*mult), low:round2((m.regularMarketDayLow ?? price)*mult),
+      volume:m.regularMarketVolume || 0,
+      history:history ? row?.indicators?.quote?.[0]?.close?.filter(v => v > 0).map(v => round2(v*mult)) : undefined,
+    });
   }
+  return results;
 }
 
-async function fetchMarketData(symbols: string[], names: Record<string, string> = {}): Promise<StockRow[]> {
-  if (!symbols.length) return [];
-  const usdInr = await getLiveUsdInr();
-  const order = new Map(symbols.map((s, i) => [s.replace('.NS', '').replace('.BO', ''), i]));
-  const settled = await Promise.all(symbols.map((s) => fetchSingle(s, names[s] || s, usdInr)));
-  const results = settled.filter((r): r is StockRow => r !== null);
-  results.sort((a, b) => (order.get(a.symbol) ?? 999) - (order.get(b.symbol) ?? 999));
-  return results;
+export async function getAsset(symbol:string, kind:string) {
+  if (kind !== 'stocks' && kind !== 'commodities') return undefined;
+  const names = kind === 'stocks' ? DEFAULT_STOCKS : DEFAULT_COMMODITIES;
+  const key = Object.keys(names).find(s => s.replace(/\.(NS|BO)$/, '') === symbol.toUpperCase());
+  return key ? (await fetchMarketData([key], names, true))[0] : undefined;
 }
 
 export async function getStocks(): Promise<StockRow[]> {
   const cached = cacheGet<StockRow[]>('stocks_default');
   if (cached) return cached;
   const results = await fetchMarketData(Object.keys(DEFAULT_STOCKS), DEFAULT_STOCKS);
-  if (results.length) cacheSet('stocks_default', results, 120);
+  if (results.length) cacheSet('stocks_default', results, 15);
   return results;
 }
 
@@ -280,7 +287,7 @@ export async function getCommodities(): Promise<StockRow[]> {
   const cached = cacheGet<StockRow[]>('commodities_default');
   if (cached) return cached;
   const results = await fetchMarketData(Object.keys(DEFAULT_COMMODITIES), DEFAULT_COMMODITIES);
-  if (results.length) cacheSet('commodities_default', results, 180);
+  if (results.length) cacheSet('commodities_default', results, 15);
   return results;
 }
 

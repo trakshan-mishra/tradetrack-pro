@@ -28,7 +28,7 @@ export function useCryptoWebSocket(symbols = []) {
   const [prices, setPrices] = useState({});
   const [connected, setConnected] = useState(false);
   const wsRef = useRef(null);
-  const usdInrRef = useRef(95.75);
+  const usdInrRef = useRef(null);
   const reconnectTimer = useRef(null);
 
   // Keep USD/INR rate fresh
@@ -92,7 +92,7 @@ export function useCryptoWebSocket(symbols = []) {
           const pair = (msg.stream || '').replace('@trade', '') || '';
           const sym = pair.replace('usdt', '');
           const priceUsd = parseFloat(data.p);
-          const priceInr = priceUsd * usdInrRef.current;
+          const priceInr = usdInrRef.current ? priceUsd * usdInrRef.current : null;
 
           setPrices(prev => ({
             ...prev,

@@ -1,3 +1,4 @@
+import { rupees } from '../utils/quotes';
 // src/pages/TradingDashboard.js
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -116,18 +117,8 @@ const TradingDashboard = () => {
     return { text: 'Bearish Momentum', color: 'text-orange-500' };
   };
 
-  // Create sparkline data (mock for visualization)
-  const createSparklineData = () => {
-    if (!analysis?.live_data?.price_usd) return [];
-    const basePrice = analysis.live_data.price_usd;
-    return Array.from({ length: 20 }, (_, i) => ({
-      index: i,
-      value: basePrice * (0.98 + Math.sin(i * 0.3) * 0.02 + Math.random() * 0.01)
-    }));
-  };
-
-  const sparklineData = createSparklineData();
-
+  const converted = amount => rupees(amount == null || !analysis?.live_data?.usd_inr ? NaN : amount * analysis.live_data.usd_inr);
+  const sparklineData = (analysis?.live_data?.closes_inr || []).map((value, index) => ({value,index}));
   return (
     <AppLayout title="Professional Trading Dashboard">
 
@@ -182,7 +173,7 @@ const TradingDashboard = () => {
                       }}
                       className="px-3 py-1 text-sm rounded-full bg-muted hover:bg-primary/20 transition-colors"
                     >
-                      {sym}/USDT
+                      {sym}
                     </button>
                   ))}
                 </div>
@@ -253,12 +244,12 @@ const TradingDashboard = () => {
             <Card className="glass">
               <CardContent className="p-5">
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="font-bold">{analysis.symbol}/USDT</h3>
+                  <h3 className="font-bold">{analysis.symbol}</h3>
                   <Clock className="w-4 h-4 text-muted-foreground" />
                 </div>
                 <div className="flex items-baseline gap-2 mb-2">
                   <span className="text-3xl font-mono font-bold">
-                    ${analysis.live_data.price_usd?.toFixed(2)}
+                    {converted(analysis.live_data.price_usd)}
                   </span>
                   <span className={`flex items-center gap-1 text-sm ${analysis.live_data.change_24h_pct >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                     {analysis.live_data.change_24h_pct >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
@@ -268,19 +259,19 @@ const TradingDashboard = () => {
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
                     <p className="text-muted-foreground">24H High</p>
-                    <p className="font-mono">${analysis.live_data.high_24h_usd?.toFixed(2)}</p>
+                    <p className="font-mono">{converted(analysis.live_data.high_24h_usd)}</p>
                   </div>
                   <div>
                     <p className="text-muted-foreground">24H Low</p>
-                    <p className="font-mono">${analysis.live_data.low_24h_usd?.toFixed(2)}</p>
+                    <p className="font-mono">{converted(analysis.live_data.low_24h_usd)}</p>
                   </div>
                   <div>
-                    <p className="text-muted-foreground">24H Volume</p>
-                    <p className="font-mono">${(analysis.live_data.volume_24h_usd / 1e6).toFixed(1)}M</p>
+                    <p className="text-muted-foreground">24H Turnover</p>
+                    <p className="font-mono">{converted(analysis.live_data.volume_24h_usd)}</p>
                   </div>
                   <div>
-                    <p className="text-muted-foreground">USD/INR</p>
-                    <p className="font-mono">₹{analysis.live_data.usd_inr?.toFixed(2)}</p>
+                    <p className="text-muted-foreground">Source</p>
+                    <p className="font-mono">Kraken</p>
                   </div>
                 </div>
               </CardContent>
@@ -350,7 +341,7 @@ const TradingDashboard = () => {
                 ) : loading ? (
                   <div className="flex flex-col items-center justify-center py-16">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mb-4" />
-                    <p className="text-muted-foreground">Analyzing {symbol}/USDT with real-time data...</p>
+                    <p className="text-muted-foreground">Analyzing {symbol} with real-time data...</p>
                     <p className="text-xs text-muted-foreground mt-2">Calculating RSI, MACD, EMA, Bollinger Bands</p>
                   </div>
                 ) : (
@@ -379,7 +370,7 @@ const TradingDashboard = () => {
                           <XAxis dataKey="index" hide />
                           <YAxis domain={['auto', 'auto']} hide />
                           <Tooltip 
-                            formatter={(value) => [`$${value.toFixed(2)}`, 'Price']}
+                            formatter={value => [rupees(value), 'Price']}
                             contentStyle={{ backgroundColor: '#1a1a1a', border: 'none' }}
                           />
                           <Line 
@@ -443,18 +434,18 @@ const TradingDashboard = () => {
                       <div>
                         <p className="text-muted-foreground">MACD Line</p>
                         <p className={`font-mono ${analysis.indicators.macd_line > 0 ? 'text-green-500' : 'text-red-500'}`}>
-                          {analysis.indicators.macd_line?.toFixed(4)}
+                          {converted(analysis.indicators.macd_line)}
                         </p>
                       </div>
                       <div>
                         <p className="text-muted-foreground">Signal Line</p>
-                        <p className="font-mono">{analysis.indicators.signal_line?.toFixed(4)}</p>
+                        <p className="font-mono">{converted(analysis.indicators.signal_line)}</p>
                       </div>
                     </div>
                     <div className="mt-2">
                       <p className="text-muted-foreground text-xs">Histogram</p>
                       <p className={`font-mono text-sm ${analysis.indicators.macd_histogram > 0 ? 'text-green-500' : 'text-red-500'}`}>
-                        {analysis.indicators.macd_histogram > 0 ? '+' : ''}{analysis.indicators.macd_histogram?.toFixed(4)}
+                        {converted(analysis.indicators.macd_histogram)}
                       </p>
                     </div>
                   </div>
@@ -465,11 +456,11 @@ const TradingDashboard = () => {
                     <div className="space-y-1 text-sm">
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">EMA50:</span>
-                        <span className="font-mono">${analysis.indicators.ema50_usd?.toFixed(2)}</span>
+                        <span className="font-mono">{converted(analysis.indicators.ema50_usd)}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">EMA200:</span>
-                        <span className="font-mono">${analysis.indicators.ema200_usd?.toFixed(2)}</span>
+                        <span className="font-mono">{converted(analysis.indicators.ema200_usd)}</span>
                       </div>
                       <div className="flex justify-between mt-2 pt-2 border-t border-border">
                         <span className="text-muted-foreground">Trend:</span>
@@ -486,15 +477,15 @@ const TradingDashboard = () => {
                     <div className="space-y-1 text-sm">
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Upper:</span>
-                        <span className="font-mono">${analysis.indicators.bb_upper?.toFixed(2)}</span>
+                        <span className="font-mono">{converted(analysis.indicators.bb_upper)}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Middle:</span>
-                        <span className="font-mono">${analysis.indicators.bb_middle?.toFixed(2)}</span>
+                        <span className="font-mono">{converted(analysis.indicators.bb_middle)}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Lower:</span>
-                        <span className="font-mono">${analysis.indicators.bb_lower?.toFixed(2)}</span>
+                        <span className="font-mono">{converted(analysis.indicators.bb_lower)}</span>
                       </div>
                       <div className="flex justify-between mt-2 pt-2 border-t border-border">
                         <span className="text-muted-foreground">Width:</span>
@@ -510,7 +501,7 @@ const TradingDashboard = () => {
                     <p className="font-semibold mb-2">Volatility</p>
                     <div>
                       <p className="text-muted-foreground text-sm">ATR (14)</p>
-                      <p className="font-mono text-lg">${analysis.indicators.atr?.toFixed(4)}</p>
+                      <p className="font-mono text-lg">{converted(analysis.indicators.atr)}</p>
                       <p className="text-xs text-muted-foreground mt-1">
                         Avg hourly movement: {(analysis.indicators.atr / analysis.live_data?.price_usd * 100)?.toFixed(2)}%
                       </p>
@@ -542,23 +533,23 @@ const TradingDashboard = () => {
                         <>
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">R2 (0.236):</span>
-                            <span className="font-mono">${analysis.indicators.fib_retracement['0.236']?.toFixed(2)}</span>
+                            <span className="font-mono">{converted(analysis.indicators.fib_retracement['0.236'])}</span>
                           </div>
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">R1 (0.382):</span>
-                            <span className="font-mono">${analysis.indicators.fib_retracement['0.382']?.toFixed(2)}</span>
+                            <span className="font-mono">{converted(analysis.indicators.fib_retracement['0.382'])}</span>
                           </div>
                         </>
                       )}
                       {analysis.indicators.pivot_points && (
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">Pivot R1:</span>
-                          <span className="font-mono">${analysis.indicators.pivot_points.resistance_1?.toFixed(2)}</span>
+                          <span className="font-mono">{converted(analysis.indicators.pivot_points.resistance_1)}</span>
                         </div>
                       )}
                       <div className="flex justify-between pt-2 border-t border-border">
                         <span className="text-muted-foreground">24H High:</span>
-                        <span className="font-mono text-red-500">${analysis.live_data?.high_24h_usd?.toFixed(2)}</span>
+                        <span className="font-mono text-red-500">{converted(analysis.live_data?.high_24h_usd)}</span>
                       </div>
                     </div>
                   </div>
@@ -574,27 +565,27 @@ const TradingDashboard = () => {
                         <>
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">S1 (0.618):</span>
-                            <span className="font-mono">${analysis.indicators.fib_retracement['0.618']?.toFixed(2)}</span>
+                            <span className="font-mono">{converted(analysis.indicators.fib_retracement['0.618'])}</span>
                           </div>
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">S2 (0.786):</span>
-                            <span className="font-mono">${analysis.indicators.fib_retracement['0.786']?.toFixed(2)}</span>
+                            <span className="font-mono">{converted(analysis.indicators.fib_retracement['0.786'])}</span>
                           </div>
                         </>
                       )}
                       {analysis.indicators.pivot_points && (
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">Pivot S1:</span>
-                          <span className="font-mono">${analysis.indicators.pivot_points.support_1?.toFixed(2)}</span>
+                          <span className="font-mono">{converted(analysis.indicators.pivot_points.support_1)}</span>
                         </div>
                       )}
                       <div className="flex justify-between pt-2 border-t border-border">
                         <span className="text-muted-foreground">EMA50:</span>
-                        <span className="font-mono">${analysis.indicators.ema50_usd?.toFixed(2)}</span>
+                        <span className="font-mono">{converted(analysis.indicators.ema50_usd)}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">EMA200:</span>
-                        <span className="font-mono">${analysis.indicators.ema200_usd?.toFixed(2)}</span>
+                        <span className="font-mono">{converted(analysis.indicators.ema200_usd)}</span>
                       </div>
                     </div>
                   </div>
@@ -608,7 +599,7 @@ const TradingDashboard = () => {
                       {Object.entries(analysis.indicators.fib_retracement).map(([level, price]) => (
                         <div key={level}>
                           <p className="text-muted-foreground">{level}</p>
-                          <p className="font-mono font-bold">${price?.toFixed(2)}</p>
+                          <p className="font-mono font-bold">{converted(price)}</p>
                         </div>
                       ))}
                     </div>
@@ -635,14 +626,14 @@ const TradingDashboard = () => {
                     <div>
                       <p className="text-muted-foreground">Entry Zone</p>
                       <p className="font-mono text-xs">
-                        S1: ${analysis.indicators.pivot_points?.support_1?.toFixed(2)} - 
-                        ${analysis.live_data?.price_usd?.toFixed(2)}
+                        S1: {converted(analysis.indicators.pivot_points?.support_1)} –
+                        {converted(analysis.live_data?.price_usd)}
                       </p>
                     </div>
                     <div>
                       <p className="text-muted-foreground">Stop Loss</p>
                       <p className="font-mono text-xs">
-                        Below S2: ${analysis.indicators.pivot_points?.support_2?.toFixed(2)}
+                        Below S2: {converted(analysis.indicators.pivot_points?.support_2)}
                       </p>
                     </div>
                   </div>

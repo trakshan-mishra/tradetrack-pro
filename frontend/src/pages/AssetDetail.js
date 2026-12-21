@@ -1,3 +1,5 @@
+import QuoteChart from '../components/QuoteChart';
+import { rupees, quoteTime } from '../utils/quotes';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -8,143 +10,12 @@ import { Input } from '../components/ui/input';
 import { ArrowLeft, TrendingUp, TrendingDown, Sparkles, RefreshCw, BarChart3, Activity, Search, X, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import ReactMarkdown from 'react-markdown';
-import { getTVSymbol } from '../utils/binance';
 
 const API_BASE = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
-// TradingView Advanced Chart Widget
-const TradingViewChart = ({ tvSymbol }) => {
-  const containerRef = useRef(null);
-
-  useEffect(() => { 
-const container = containerRef.current;
-if (!container) return;
-    
-    container.innerHTML = '';
-    
-    const script = document.createElement('script');
-    script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
-    script.async = true;
-    script.innerHTML = JSON.stringify({
-      autosize: true,
-      symbol: tvSymbol,
-      interval: 'D',
-      timezone: 'Asia/Kolkata',
-      theme: 'dark',
-      style: '1',
-      locale: 'en',
-      backgroundColor: 'rgba(13,13,13,0)',
-      gridColor: 'rgba(255,255,255,0.04)',
-      hide_top_toolbar: false,
-      hide_legend: false,
-      save_image: false,
-      support_host: 'https://www.tradingview.com'
-    });
-
-    container.appendChild(script);
-    
-    return () => {
-      if (container) {
-        container.innerHTML = '';
-      }
-    };
-  }, [tvSymbol]);
-
-  return (
-    <div ref={containerRef} style={{ width: '100%', height: '600px' }}>
-      <div className="flex items-center justify-center h-full">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
-    </div>
-  );
-};
-
-// TradingView Technical Analysis Widget
-const TechnicalAnalysisWidget = ({ tvSymbol }) => {
-  const containerRef = useRef(null);
-
-  useEffect(() => { 
-const container = containerRef.current;
-if (!container) return;
-    
-    container.innerHTML = '';
-    
-    const script = document.createElement('script');
-    script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-technical-analysis.js';
-    script.async = true;
-    script.innerHTML = JSON.stringify({
-      interval: '1D',
-      width: '100%',
-      isTransparent: true,
-      height: 450,
-      symbol: tvSymbol,
-      showIntervalTabs: true,
-      displayMode: 'multiple',
-      locale: 'en',
-      colorTheme: 'dark'
-    });
-
-    container.appendChild(script);
-    
-    return () => {
-      if (container) {
-        container.innerHTML = '';
-      }
-    };
-  }, [tvSymbol]);
-
-  return (
-    <div ref={containerRef} style={{ width: '100%', minHeight: '450px' }}>
-      <div className="flex items-center justify-center h-full py-12">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
-    </div>
-  );
-};
-
-// Symbol Info Widget
-const SymbolInfoWidget = ({ tvSymbol }) => {
-  const containerRef = useRef(null);
-
-  useEffect(() => { 
-const container = containerRef.current;
-if (!container) return;
-    
-    container.innerHTML = '';
-    
-    const script = document.createElement('script');
-    script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-symbol-info.js';
-    script.async = true;
-    script.innerHTML = JSON.stringify({
-      symbol: tvSymbol,
-      width: '100%',
-      locale: 'en',
-      colorTheme: 'dark',
-      isTransparent: true
-    });
-
-    container.appendChild(script);
-    
-    return () => {
-      if (container) {
-        container.innerHTML = '';
-      }
-    };
-  }, [tvSymbol]);
-
-  return (
-    <div ref={containerRef} style={{ width: '100%', minHeight: '200px' }}>
-      <div className="flex items-center justify-center h-full py-8">
-        <Loader2 className="w-6 h-6 animate-spin text-primary" />
-      </div>
-    </div>
-  );
-};
-
 // ✅ TABS at module level — was defined after early returns inside render → Script error. crash
 const ASSET_TABS = [
-  { id: 'chart',     label: 'Live Chart',         icon: 'BarChart3' },
-  { id: 'technical', label: 'Technical Analysis',  icon: 'Activity'  },
+  { id: 'chart',     label: 'Chart',         icon: 'BarChart3' },
   { id: 'ai',        label: 'AI Prediction',       icon: 'Sparkles'  },
   { id: 'search',    label: 'Research',            icon: 'Search'    },
 ];
@@ -176,21 +47,10 @@ const AssetDetail = () => {
     
     setLoadingData(true);
     try {
-      const endpoint = assetType === 'stock' 
-        ? `${API_BASE}/markets/stocks` 
-        : `${API_BASE}/markets/commodities`;
-      
-      const res = await fetch(endpoint);
-      const data = await res.json();
-      const found = data.find(a => a.symbol?.toUpperCase() === symbol?.toUpperCase());
-      
-      setAssetData(found || { 
-        symbol, 
-        name: symbol, 
-        price: 0, 
-        change: 0, 
-        change_percent: 0 
-      });
+      const kind = assetType === 'stock' ? 'stocks' : 'commodities';
+      const response = await fetch(`${API_BASE}/markets/asset/${kind}/${encodeURIComponent(symbol)}`, {signal:AbortSignal.timeout(10000)});
+      if (!response.ok) throw new Error('Quote unavailable');
+      setAssetData(await response.json());
     } catch (error) {
       console.error('Failed to load asset data:', error);
       toast.error('Failed to load asset data');
@@ -262,7 +122,7 @@ const AssetDetail = () => {
     }
   };
 
-  if (loading || loadingData) {
+  if (loading || loadingData && !assetData) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
@@ -273,24 +133,10 @@ const AssetDetail = () => {
     );
   }
 
-  const tvSymbol = getTVSymbol(symbol, assetType);
+
   const isUp = (assetData?.change_percent || 0) >= 0;
   const tabIcons = { BarChart3, Activity, Sparkles, Search };
   const TABS = ASSET_TABS;
-
-  if (!tvSymbol) {
-    return (
-      <AppLayout>
-        <div className="text-center py-12">
-          <p className="text-muted-foreground mb-4">Chart not available for {symbol}</p>
-          <Button onClick={() => navigate('/markets')}>
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back to Markets
-          </Button>
-        </div>
-      </AppLayout>
-    );
-  }
 
   return (
     <AppLayout>
@@ -321,7 +167,7 @@ const AssetDetail = () => {
             {assetData?.price > 0 ? (
               <div className="flex items-baseline gap-3">
                 <span className="text-4xl font-mono font-bold">
-                  ₹{assetData.price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                  {rupees(assetData.price)}{assetData.unit && <span className="text-sm"> / {assetData.unit}</span>}
                 </span>
                 <span className={`flex items-center gap-1 text-lg font-semibold ${
                   isUp ? 'text-emerald-500' : 'text-rose-500'
@@ -334,13 +180,9 @@ const AssetDetail = () => {
                 </span>
               </div>
             ) : (
-              <p className="text-muted-foreground">Live data from TradingView chart below</p>
+              <p className="text-muted-foreground">Quote unavailable</p>
             )}
-            {assetType === 'commodity' && assetData?.price_usd && (
-              <p className="text-muted-foreground text-sm">
-                ${assetData.price_usd} USD • {assetData.unit}
-              </p>
-            )}
+            {assetData?.quoted_at && <p className="text-xs text-muted-foreground">{quoteTime(assetData.quoted_at, assetData.closed)}</p>}
           </div>
           <Button onClick={fetchAssetData} variant="outline" size="sm">
             <RefreshCw className="w-4 h-4" />
@@ -402,22 +244,7 @@ const AssetDetail = () => {
       {/* Tab Content */}
       <Card className="glass mb-6 overflow-hidden">
         <CardContent className="p-0">
-          {activeTab === 'chart' && (
-            <div className="p-0">
-              <TradingViewChart tvSymbol={tvSymbol} />
-            </div>
-          )}
-          
-          {activeTab === 'technical' && (
-            <div className="p-6">
-              <h3 className="font-bold mb-4 flex items-center gap-2">
-                <Activity className="w-5 h-5 text-primary" />
-                Technical Analysis - {symbol}
-              </h3>
-              <TechnicalAnalysisWidget tvSymbol={tvSymbol} />
-            </div>
-          )}
-          
+          {activeTab === 'chart' && <QuoteChart prices={assetData?.history} label="Latest trading session · ₹" />}
           {activeTab === 'ai' && (
             <div className="p-6">
               {loadingPrediction ? (
@@ -541,15 +368,6 @@ const AssetDetail = () => {
         </CardContent>
       </Card>
 
-      {/* Symbol Info Widget */}
-      <Card className="glass mb-6 overflow-hidden">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm">Market Data - {symbol}</CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <SymbolInfoWidget tvSymbol={tvSymbol} />
-        </CardContent>
-      </Card>
     </AppLayout>
   );
 };

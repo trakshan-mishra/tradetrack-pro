@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import AppLayout from '../components/layout/AppLayout';
 import { api } from '../utils/api';
@@ -24,10 +24,14 @@ const NativeSelect = ({ value, onChange, children, className = '' }) => (
 
 const Transactions = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, loading } = useAuth();
   const [transactions, setTransactions] = useState([]);
   const [filterType, setFilterType] = useState('all');
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(Boolean(location.state?.add));
+  useEffect(() => {
+    if (location.state?.add) navigate('/transactions', { replace: true, state: null });
+  }, [location.state, navigate]);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [selectedTxn, setSelectedTxn] = useState(null);
   const [formData, setFormData] = useState({
@@ -92,7 +96,7 @@ const Transactions = () => {
 
   return (
     <AppLayout title="Transactions">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      <div className="summary-grid grid grid-cols-2 md:grid-cols-3 gap-3 mb-5">
         {[
           { label: 'Total Income', val: totalIncome, color: 'emerald', icon: ArrowUp },
           { label: 'Total Expenses', val: totalExpense, color: 'rose', icon: ArrowDown },
@@ -100,7 +104,7 @@ const Transactions = () => {
         ].map(({ label, val, color, icon: Icon }) => (
           <Card key={label} className="glass">
             <CardContent className="p-4 flex items-center gap-4">
-              <div className={`p-3 rounded-xl bg-${color}-500/10`}><Icon className={`w-5 h-5 text-${color}-500`} /></div>
+              <div className={`hidden sm:block p-3 rounded-xl bg-${color}-500/10`}><Icon className={`w-5 h-5 text-${color}-500`} /></div>
               <div>
                 <p className="text-sm text-muted-foreground">{label}</p>
                 <p className={`text-xl font-mono font-bold text-${color}-500`}>₹{val.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
@@ -116,7 +120,7 @@ const Transactions = () => {
           <option value="income">Income Only</option>
           <option value="expense">Expenses Only</option>
         </NativeSelect>
-        <div className="flex gap-2 ml-auto">
+        <div className="flex flex-wrap gap-2 sm:ml-auto">
           <Dialog open={isImportModalOpen} onOpenChange={setIsImportModalOpen}>
             <DialogTrigger asChild><Button variant="outline" className="glass"><Upload className="w-4 h-4 mr-2" />Import Paytm</Button></DialogTrigger>
             <DialogContent className="glass-strong">
@@ -166,9 +170,9 @@ const Transactions = () => {
           {transactions.length > 0 ? (
             <div className="space-y-3">
               {transactions.map((txn, i) => (
-                <div key={i} className="flex items-center justify-between p-4 rounded-xl glass-strong hover:bg-accent/50 cursor-pointer transition-colors" onClick={() => setSelectedTxn(txn)}>
-                  <div className="flex items-center gap-4 flex-1">
-                    <div className={`p-3 rounded-xl ${txn.type === 'income' ? 'bg-emerald-500/10' : 'bg-rose-500/10'}`}>
+                <div key={i} className="flex items-center justify-between p-2 sm:p-4 rounded-xl glass-strong hover:bg-accent/50 cursor-pointer transition-colors" onClick={() => setSelectedTxn(txn)}>
+                  <div className="flex items-center gap-2 sm:gap-4 flex-1 min-w-0">
+                    <div className={`hidden sm:block p-3 rounded-xl ${txn.type === 'income' ? 'bg-emerald-500/10' : 'bg-rose-500/10'}`}>
                       {txn.type === 'income' ? <ArrowUp className="w-5 h-5 text-emerald-500" /> : <ArrowDown className="w-5 h-5 text-rose-500" />}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -176,12 +180,12 @@ const Transactions = () => {
                       <p className="text-sm text-muted-foreground">{txn.category} • {txn.date}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <p className={`font-mono font-bold text-lg ${txn.type === 'income' ? 'text-emerald-500' : 'text-rose-500'}`}>
+                  <div className="flex items-center gap-1 sm:gap-3">
+                    <p className={`font-mono font-bold text-sm sm:text-lg ${txn.type === 'income' ? 'text-emerald-500' : 'text-rose-500'}`}>
                       {txn.type === 'income' ? '+' : '-'}₹{txn.amount.toLocaleString('en-IN')}
                     </p>
-                    <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); setSelectedTxn(txn); }}><Eye className="w-4 h-4" /></Button>
-                    <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10" onClick={(e) => handleDelete(txn.transaction_id, e)}><Trash2 className="w-4 h-4" /></Button>
+                    <Button aria-label="View transaction" className="hidden sm:flex" variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); setSelectedTxn(txn); }}><Eye className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="icon" aria-label="Delete transaction" className="text-destructive hover:bg-destructive/10" onClick={(e) => handleDelete(txn.transaction_id, e)}><Trash2 className="w-4 h-4" /></Button>
                   </div>
                 </div>
               ))}

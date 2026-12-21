@@ -161,7 +161,7 @@ const Portfolio = () => {
     <AppLayout title="My Portfolio">
 
       {/* Top stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      <div className="summary-grid grid grid-cols-2 md:grid-cols-3 gap-3 mb-5">
         <Card className="glass">
           <CardContent className="p-4">
             <p className="text-sm text-muted-foreground">Total Invested</p>
