@@ -20,6 +20,8 @@ export default function QuoteChart({ prices, label, unit, source }) {
   const end = data[data.length - 1];
   const intraday = day.format(start.time) === day.format(end.time);
   const change = 100 * (end.price - start.price) / start.price;
+  const ticks = [start.time, data[Math.floor(data.length / 2)].time, end.time]
+    .filter((time, index, values) => values.indexOf(time) === index);
   const formatted = price => rupees(price) + (unit ? ' / ' + unit : '');
   return <section className="p-4" aria-label={label}>
     <div className="mb-3">
@@ -34,7 +36,8 @@ export default function QuoteChart({ prices, label, unit, source }) {
     <ResponsiveContainer width="100%" height={280}>
       <LineChart data={data} margin={{top:8, right:12, bottom:5, left:0}}>
         <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 4"/>
-        <XAxis dataKey="time" tickFormatter={value => (intraday ? clock : day).format(value)} minTickGap={20}
+        <XAxis dataKey="time" type="number" domain={[start.time,end.time]} ticks={ticks} interval={0} tickMargin={8}
+          tickFormatter={value => (intraday ? clock : day).format(value)}
           tick={{fontSize:11,fill:'hsl(var(--muted-foreground))'}} axisLine={false} tickLine={false}/>
         <YAxis domain={['auto','auto']} tickFormatter={axisPrice} width={75}
           tick={{fontSize:11,fill:'hsl(var(--muted-foreground))'}} axisLine={false} tickLine={false}/>
