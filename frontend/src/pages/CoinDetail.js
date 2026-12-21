@@ -25,6 +25,7 @@ const CoinDetail = () => {
     const { user, loading, getAuthToken } = useAuth();
     const [coin, setCoin] = useState(null);
     const [fallback, setFallback] = useState(null);
+    const [rupeeHistory, setRupeeHistory] = useState(null);
     const [loadingCoin, setLoadingCoin] = useState(true);
     const [prediction, setPrediction] = useState(null);
     const [loadingPrediction, setLoadingPrediction] = useState(false);
@@ -35,9 +36,26 @@ const CoinDetail = () => {
     useEffect(() => {
         const controller = new AbortController();
         setFallback(null);
-        fetch(`${API_BASE}/markets/crypto/history/${encodeURIComponent(coinId)}`, {signal: controller.signal})
-            .then(res => res.ok ? res.json() : null)
-            .then(data => { if (data && !controller.signal.aborted) setFallback({...data, id: coinId}); })
+        setRupeeHistory(null);
+        const id = encodeURIComponent(coinId);
+        const fetchJson = async (url) => {
+            const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(6500)]);
+            const response = await fetch(url, {signal});
+            if (!response.ok) throw new Error('Price history unavailable');
+            return response.json();
+        };
+
+        // The markets sparkline can use the provider's default currency.
+        // This endpoint requests an explicit INR series and returns timestamps.
+        fetchJson(`https://api.coingecko.com/api/v3/coins/${id}/market_chart?vs_currency=inr&days=7`)
+            .then(({prices}) => {
+                if (Array.isArray(prices) && !controller.signal.aborted) {
+                    setRupeeHistory({id:coinId, prices:prices.map(([time,price]) => ({time,price}))});
+                }
+            })
+            .catch(() => {});
+        fetchJson(`${API_BASE}/markets/crypto/history/${id}`)
+            .then(data => { if (!controller.signal.aborted) setFallback({...data, id:coinId}); })
             .catch(() => {});
         return () => controller.abort();
     }, [coinId]);
@@ -49,7 +67,7 @@ const CoinDetail = () => {
 
             let priceData = null;
             try {
-                const res = await fetch(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=inr&ids=${encodeURIComponent(coinId)}&sparkline=true`, {signal:AbortSignal.timeout(5000)});
+                const res = await fetch(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=inr&ids=${encodeURIComponent(coinId)}&sparkline=false`, {signal:AbortSignal.timeout(5000)});
                 if (res.ok) [priceData] = await res.json();
             } catch { /* Try the Worker. */ }
             if (!priceData) {
@@ -70,7 +88,6 @@ const CoinDetail = () => {
             const merged = {
                 id: coinId,
                 quote: priceData || {},
-                history: priceData?.sparkline_in_7d?.price,
                 symbol: priceData?.symbol || metadata?.symbol || coinId,
                 name: priceData?.name || metadata?.name || coinId,
                 image: { large: priceData?.image || metadata?.image?.large || '' },
@@ -135,7 +152,8 @@ const CoinDetail = () => {
     const high24h = m.high_24h?.inr ?? history?.high;
     const low24h = m.low_24h?.inr ?? history?.low;
     const isUp = change24h >= 0;
-    const hasNativeHistory = coin.history?.length > 1;
+    const inrHistory = rupeeHistory?.id === coinId ? rupeeHistory.prices : undefined;
+    const hasNativeHistory = inrHistory?.length > 1;
     const athChange = m.ath_change_percentage?.inr;
 
     const TABS = [
@@ -163,7 +181,7 @@ const CoinDetail = () => {
                                 <span className="text-2xl font-mono font-bold">{rupees(price > 0 ? price : NaN)}</span>
                                 {Number.isFinite(change24h) && <span className={`flex items-center gap-1 text-lg font-semibold ${isUp ? 'text-emerald-500' : 'text-rose-500'}`}>
                                     {isUp ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
-                                    {(isUp ? '+' : '') + change24h.toFixed(2) + '%'}
+                                    {(isUp ? '+' : '') + change24h.toFixed(2) + '% · 24h'}
                                 </span>}
                             </div>
                             <p className="text-xs text-muted-foreground">{cryptoQuoteTime(coin.quote)}</p>
@@ -201,7 +219,7 @@ const CoinDetail = () => {
 
             <Card className="glass mb-6 overflow-hidden">
                 <CardContent className="p-0">
-                    {activeTab === 'chart' && <QuoteChart prices={hasNativeHistory ? coin.history : history?.prices} label={hasNativeHistory ? "Seven-day history · CoinGecko · ₹" : "Seven-day history · Coinbase converted at latest exchange rate · ₹"} />}
+                    {activeTab === 'chart' && <QuoteChart prices={hasNativeHistory ? inrHistory : history?.prices} label="Seven-day price history" source={hasNativeHistory ? "CoinGecko" : "Coinbase · Converted at the latest available exchange rate"} />}
                     {activeTab === 'ai' && (
                         <div className="p-6">
                             {loadingPrediction ? (

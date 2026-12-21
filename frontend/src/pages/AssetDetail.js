@@ -244,7 +244,7 @@ const AssetDetail = () => {
       {/* Tab Content */}
       <Card className="glass mb-6 overflow-hidden">
         <CardContent className="p-0">
-          {activeTab === 'chart' && <QuoteChart prices={assetData?.history} label="Latest trading session" unit={assetData?.unit} />}
+          {activeTab === 'chart' && <QuoteChart prices={assetData?.history} label="Latest trading session" source="Yahoo Finance" unit={assetData?.unit} />}
           {activeTab === 'ai' && (
             <div className="p-6">
               {loadingPrediction ? (
