@@ -1,265 +1,106 @@
-// src/pages/SignupLogin.js
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
+import {
+  createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail,
+  signInWithPopup,
+} from 'firebase/auth';
+import { auth, googleProvider } from '../utils/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
-import { Phone, Mail, ArrowRight, CheckCircle2 } from 'lucide-react';
-import PhoneInput from 'react-phone-number-input';
-import 'react-phone-number-input/style.css';
-import { toast } from 'sonner';
-import axios from 'axios';
-import { useEffect } from 'react';
+import { TrendingUp } from 'lucide-react';
 
 
-const API_URL = `${process.env.REACT_APP_BACKEND_URL}/api`;
-
-const SignupLogin = () => {
-  const navigate = useNavigate();
-const { login, signInWithGoogle, user } = useAuth();
-
-  // Redirect if already logged in
-  useEffect(() => {
-    if (user) navigate('/dashboard');
-  }, [user, navigate]);
-
-  const [authMethod, setAuthMethod] = useState('phone');
-  const [step, setStep] = useState(1);
-
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [email, setEmail] = useState('');
-  const [name, setName] = useState('');
-  const [otp, setOtp] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [demoOtp, setDemoOtp] = useState(null);
-
-
-  // ── Send OTP ──────────────────────────────────────────────────────────────
-  const handleSendOTP = async () => {
-    setLoading(true);
-    try {
-      const endpoint = authMethod === 'phone' ? '/auth/signup/phone' : '/auth/signup/email';
-      const payload = authMethod === 'phone'
-        ? { phone: phoneNumber, name }
-        : { email, name };
-
-      const response = await axios.post(`${API_URL}${endpoint}`, payload);
-
-      if (response.data.demo_otp) {
-        setDemoOtp(response.data.demo_otp);
-        toast.success(`OTP sent! Demo OTP: ${response.data.demo_otp}`);
-      } else {
-        toast.success('OTP sent successfully!');
-      }
-      setStep(2);
-    } catch (error) {
-      toast.error(error.response?.data?.detail || 'Failed to send OTP');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // ── Verify OTP ────────────────────────────────────────────────────────────
-  const handleVerifyOTP = async () => {
-    
-    setLoading(true);
-    try {
-      const response = await axios.post(`${API_URL}/auth/verify/otp`, {
-        phone_or_email: authMethod === 'phone' ? phoneNumber : email,
-        otp,
-      });
-
-      login(response.data.session_token, response.data.user);
-      toast.success('Welcome to TradeTrack Pro!');
-      navigate('/dashboard');
-    } catch (error) {
-      toast.error(error.response?.data?.detail || 'Invalid OTP');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // ── Google sign-in (Firebase) ─────────────────────────────────────────────
-  const handleGoogleLogin = async () => {
-    setLoading(true);
-    try {
-      const result = await signInWithGoogle();
-      const firebaseUser = result?.user;
-      if (!firebaseUser) throw new Error('No Firebase user returned');
-      // AuthContext.onAuthStateChanged handles /auth/sync + setUser automatically.
-      // The useEffect redirect will send the user to /dashboard.
-      toast.success('Signed in with Google!');
-    } catch (error) {
-      console.error(error);
-      toast.error(error.response?.data?.detail || error.message || 'Google sign-in failed');
-    } finally {
-      setLoading(false);
-    }
-  };
-  return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-background">
-      <div className="bg-orb-1" />
-      <div className="bg-orb-2" />
-
-      <Card className="w-full max-w-md glass-strong relative z-10" data-testid="auth-card">
-        <CardHeader>
-          <div className="flex items-center justify-center mb-4">
-            <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
-              <span className="text-white font-bold text-2xl">T</span>
-            </div>
-          </div>
-          <CardTitle className="text-2xl text-center">Welcome to TradeTrack Pro</CardTitle>
-        </CardHeader>
-
-        <CardContent className="space-y-6">
-          <Tabs value={authMethod} onValueChange={(v) => { setAuthMethod(v); setStep(1); setDemoOtp(null); }} className="w-full">
-            <TabsList className="grid w-full grid-cols-3 mb-6">
-              <TabsTrigger value="phone" data-testid="phone-tab">
-                <Phone className="w-4 h-4 mr-2" />
-                Phone
-              </TabsTrigger>
-              <TabsTrigger value="email" data-testid="email-tab">
-                <Mail className="w-4 h-4 mr-2" />
-                Email
-              </TabsTrigger>
-              <TabsTrigger value="google" data-testid="google-tab">
-                Google
-              </TabsTrigger>
-            </TabsList>
-
-            {/* ── Phone OTP ── */}
-            <TabsContent value="phone" className="space-y-4">
-              {step === 1 ? (
-                <>
-                  <div>
-                    <Label>Full Name</Label>
-                    <Input placeholder="John Doe" value={name} onChange={(e) => setName(e.target.value)} />
-                  </div>
-                  <div>
-                    <Label>Phone Number</Label>
-                    <div className="phone-input-wrapper">
-                      <PhoneInput
-                        international
-                        defaultCountry="IN"
-                        value={phoneNumber}
-                        onChange={setPhoneNumber}
-                        className="phone-input-custom"
-                      />
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      International format (e.g. +91 for India)
-                    </p>
-                  </div>
-                  <Button onClick={handleSendOTP} disabled={!phoneNumber || !name || loading} className="w-full">
-                    {loading ? 'Sending...' : 'Send OTP'}
-                    <ArrowRight className="w-4 h-4 ml-2" />
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <div className="p-4 rounded-xl bg-primary/10 border border-primary/20">
-                    <div className="flex items-center gap-2 text-primary mb-2">
-                      <CheckCircle2 className="w-5 h-5" />
-                      <span className="font-semibold">OTP Sent!</span>
-                    </div>
-                    <p className="text-sm text-muted-foreground">Check your phone for the 6-digit code</p>
-                    {demoOtp && (
-                      <p className="text-sm font-mono font-bold mt-2 text-primary">Demo OTP: {demoOtp}</p>
-                    )}
-                  </div>
-                  <div>
-                    <Label>Enter OTP</Label>
-                    <Input
-                      placeholder="123456"
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      maxLength={6}
-                      className="text-center text-2xl font-mono tracking-widest"
-                    />
-                  </div>
-                  <Button onClick={handleVerifyOTP} disabled={otp.length !== 6 || loading} className="w-full">
-                    {loading ? 'Verifying...' : 'Verify & Continue'}
-                  </Button>
-                  <Button variant="outline" onClick={() => setStep(1)} className="w-full">
-                    Change Number
-                  </Button>
-                </>
-              )}
-            </TabsContent>
-
-            {/* ── Email OTP ── */}
-            <TabsContent value="email" className="space-y-4">
-              {step === 1 ? (
-                <>
-                  <div>
-                    <Label>Full Name</Label>
-                    <Input placeholder="John Doe" value={name} onChange={(e) => setName(e.target.value)} />
-                  </div>
-                  <div>
-                    <Label>Email Address</Label>
-                    <Input type="email" placeholder="john@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-                  </div>
-                  <Button onClick={handleSendOTP} disabled={!email || !name || loading} className="w-full">
-                    {loading ? 'Sending...' : 'Send OTP'}
-                    <ArrowRight className="w-4 h-4 ml-2" />
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <div className="p-4 rounded-xl bg-primary/10 border border-primary/20">
-                    <div className="flex items-center gap-2 text-primary mb-2">
-                      <CheckCircle2 className="w-5 h-5" />
-                      <span className="font-semibold">OTP Sent!</span>
-                    </div>
-                    <p className="text-sm text-muted-foreground">Check your email for the 6-digit code</p>
-                    {demoOtp && (
-                      <p className="text-sm font-mono font-bold mt-2 text-primary">Demo OTP: {demoOtp}</p>
-                    )}
-                  </div>
-                  <div>
-                    <Label>Enter OTP</Label>
-                    <Input
-                      placeholder="123456"
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      maxLength={6}
-                      className="text-center text-2xl font-mono tracking-widest"
-                    />
-                  </div>
-                  <Button onClick={handleVerifyOTP} disabled={otp.length !== 6 || loading} className="w-full">
-                    {loading ? 'Verifying...' : 'Verify & Continue'}
-                  </Button>
-                  <Button variant="outline" onClick={() => setStep(1)} className="w-full">
-                    Change Email
-                  </Button>
-                </>
-              )}
-            </TabsContent>
-
-            {/* ── Google (Firebase) ── */}
-            <TabsContent value="google" className="space-y-4">
-              <div className="text-center py-8">
-                <p className="text-muted-foreground mb-6">
-                  Sign in quickly with your Google account
-                </p>
-                <Button onClick={handleGoogleLogin} disabled={loading} size="lg" className="w-full" data-testid="google-login-button">
-                  {loading ? 'Signing in...' : 'Continue with Google'}
-                  <ArrowRight className="w-4 h-4 ml-2" />
-                </Button>
-              </div>
-            </TabsContent>
-          </Tabs>
-
-          <div className="text-center text-sm text-muted-foreground">
-            <p>By continuing, you agree to our Terms of Service and Privacy Policy</p>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
+const messages = {
+  'auth/wrong-password': 'Check your email and password and try again.',
+  'auth/user-not-found': 'Check your email and password and try again.',
+  'auth/invalid-credential': 'Check your email and password and try again.',
+  'auth/email-already-in-use': 'Try signing in or resetting your password.',
+  'auth/weak-password': 'Choose a stronger password.',
+  'auth/popup-blocked': 'Allow pop-ups to sign in with Google.',
+  'auth/popup-closed-by-user': 'Google sign-in was cancelled.',
+  'auth/too-many-requests': 'Too many attempts. Please wait before trying again.',
+  'auth/network-request-failed': 'Check your connection and try again.',
+  'auth/operation-not-allowed': 'This method is unavailable. Try another sign-in method.',
+  'auth/unauthorized-domain': 'Sign-in is not configured for this domain.',
 };
 
-export default SignupLogin;
+export default function SignupLogin() {
+  const location = useLocation();
+  const signup = location.pathname === '/sign-up';
+  const { user, loading, error, logout } = useAuth();
+  const [mode, setMode] = useState('email');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const from = location.state?.from;
+  if (user) return <Navigate replace to={from?.pathname?.startsWith('/') && !from.pathname.startsWith('//') ? from : '/dashboard'} />;
+
+  function changeMode(next) {
+    setNotice('');
+    setMode(next);
+  }
+
+  async function run(action) {
+    if (busy || loading) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      await action();
+    } catch (e) {
+      setNotice(messages[e.code] || 'Unable to complete this request. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const email = fields.get('email')?.trim();
+    run(async () => {
+      if (mode === 'reset') {
+        await sendPasswordResetEmail(auth, email);
+        setNotice('If an account exists, check your inbox for a reset link.');
+      } else {
+        const signIn = signup ? createUserWithEmailAndPassword : signInWithEmailAndPassword;
+        await signIn(auth, email, fields.get('password'));
+      }
+    });
+  }
+
+  const title = mode === 'reset' ? 'Reset password' : signup ? 'Create account' : 'Sign in';
+  return (
+    <main className="public-shell grid place-items-center px-4 py-8">
+      <section className="w-full max-w-sm rounded-3xl border bg-card p-5 sm:p-8 shadow-xl" data-testid="auth-card">
+        <Link to="/" className="inline-flex items-center gap-2 font-bold"><TrendingUp className="text-primary" /> TradeTrack Pro</Link>
+        <h1 className="my-6 text-3xl font-bold">{title}</h1>
+        {error ? <div role="alert" className="space-y-4">
+          <p>{error}</p>
+          <Button onClick={() => window.location.reload()}>Retry</Button>
+          <Button variant="ghost" onClick={logout}>Sign out</Button>
+        </div> : <>
+          <fieldset disabled={busy || loading} className="min-w-0 space-y-4">
+            {mode !== 'reset' && <>
+              <Button className="w-full h-11" variant="outline" onClick={() => run(() => signInWithPopup(auth, googleProvider))}>Continue with Google</Button>
+              <p className="text-center text-xs text-muted-foreground">or continue with email</p>
+            </>}
+            <form key={mode + location.pathname} className="space-y-4" onSubmit={submit}>
+                <label className="block text-sm">Email address<Input name="email" type="email" autoComplete="email" required className="mt-2 h-11" /></label>
+                {mode !== 'reset' && <label className="block text-sm">Password<Input name="password" type="password" required minLength={signup ? 8 : undefined}
+                  placeholder={signup ? 'At least 8 characters' : ''} autoComplete={signup ? 'new-password' : 'current-password'} className="mt-2 h-11" /></label>}
+              <Button className="h-11 w-full bg-indigo-600 text-white hover:bg-indigo-700" type="submit">
+                {busy || loading ? 'Please wait…' : mode === 'reset' ? 'Send reset link' : title}
+              </Button>
+            </form>
+            {!signup && <button className="text-sm underline" onClick={() => changeMode(mode === 'reset' ? 'email' : 'reset')}>{mode === 'reset' ? 'Back to sign in' : 'Forgot password?'}</button>}
+          </fieldset>
+          <p role="status" className="text-sm my-3">{notice}</p>
+          <Link className="text-sm font-semibold underline" to={signup ? '/sign-in' : '/sign-up'} state={location.state} onClick={() => changeMode('email')}>
+            {signup ? 'Already have an account? Sign in' : 'New here? Create account'}
+          </Link>
+          <Link className="block mt-4 text-sm text-muted-foreground underline" to="/demo">Explore a sample dashboard</Link>
+        </>}
+      </section>
+    </main>
+  );
+}

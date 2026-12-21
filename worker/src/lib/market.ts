@@ -120,7 +120,7 @@ const KRAKEN_PAIRS: Record<string, [string, string, string, string]> = {
   LTC:   ['XLTCZUSD', 'litecoin', 'Litecoin', 'https://assets.coingecko.com/coins/images/2/large/litecoin.png'],
   AVAX:  ['AVAXUSD', 'avalanche-2', 'Avalanche', 'https://assets.coingecko.com/coins/images/12559/large/Avalanche_Circle_Red.png'],
   LINK:  ['LINKUSD', 'chainlink', 'Chainlink', 'https://assets.coingecko.com/coins/images/877/large/chainlink-new-logo.png'],
-  MATIC: ['MATICUSD', 'matic-network', 'Polygon', 'https://assets.coingecko.com/coins/images/4713/large/polygon.png'],
+  POL: ['POLUSD', 'polygon-ecosystem-token', 'Polygon', 'https://assets.coingecko.com/coins/images/4713/large/polygon.png'],
 };
 
 async function getKrakenFallbackCrypto(limit: number): Promise<Coin[]> {
@@ -151,7 +151,7 @@ async function getKrakenFallbackCrypto(limit: number): Promise<Coin[]> {
         low_24h: round2((row ? parseFloat(row.l[1]) : priceUsd) * usdInr),
         sparkline_in_7d: { price: [] },
       };
-    });
+    }).filter(coin => coin.current_price > 0);
   } catch (e) {
     console.error('Kraken fallback failed', e);
     return [];
@@ -218,7 +218,7 @@ export async function searchCrypto(query: string): Promise<{ coins: Coin[] }> {
 interface StockRow {
   symbol: string; name: string; price: number; price_usd: number | null;
   change: number; change_percent: number; high: number; low: number;
-  volume: number; currency: string;
+  volume: number; currency: string; quoted_at?: string; exchange?: string;
 }
 
 async function fetchSingle(sym: string, name: string, usdInr: number): Promise<StockRow | null> {
@@ -241,6 +241,8 @@ async function fetchSingle(sym: string, name: string, usdInr: number): Promise<S
     const mult = isIndianStock ? 1 : usdInr;
     return {
       symbol: clean, name,
+      exchange: String(meta.exchangeName || ''),
+      quoted_at: meta.regularMarketTime ? new Date(Number(meta.regularMarketTime) * 1000).toISOString() : undefined,
       price: round2(price * mult),
       price_usd: isIndianStock ? null : round2(price),
       change: round2((price - prev) * mult),

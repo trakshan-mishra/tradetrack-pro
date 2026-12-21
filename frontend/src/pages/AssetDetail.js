@@ -203,7 +203,7 @@ const AssetDetail = () => {
     if (user && symbol) {
       fetchAssetData();
       // Refresh every 60 seconds
-      const interval = setInterval(fetchAssetData, 60000);
+      const interval = setInterval(() => { if (!document.hidden) fetchAssetData(); }, 60000);
       return () => clearInterval(interval);
     }
   }, [user, symbol, fetchAssetData]);

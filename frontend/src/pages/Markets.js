@@ -34,7 +34,6 @@ const Markets = () => {
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [displayLimit, setDisplayLimit] = useState(20);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [selectedItem, setSelectedItem] = useState(null);
@@ -47,80 +46,52 @@ const Markets = () => {
   }, [user, loading, navigate]);
 
   const fetchMarketData = useCallback(async () => {
-    // Crypto: fetch directly from CoinGecko/Binance (browsers aren't rate-limited
-    // like the shared Worker egress IP). Show immediately, never ₹0 mock.
     setCryptoLoading(true);
     setCryptoError(false);
-    try {
-      const c = await fetchTopCrypto(displayLimit);
-      if (c?.length && c[0].current_price > 0) {
-        setCryptoData(c);
-        setLastUpdated(new Date());
-      } else {
-        setCryptoError(true);
-      }
-    } catch {
-      setCryptoError(true);
-    } finally {
-      setCryptoLoading(false);
-    }
-    // Stocks + commodities stay on the Worker (Yahoo Finance — works fine there).
     setStocksLoading(true);
     setStocksError(false);
     setCommoditiesLoading(true);
     setCommoditiesError(false);
-    try {
-      const [s, co] = await Promise.all([
-        api.getStockData().catch(e => { console.error('Stocks fetch error:', e); setStocksError(true); return { data: [] }; }),
-        api.getCommodityData().catch(e => { console.error('Commodities fetch error:', e); setCommoditiesError(true); return { data: [] }; }),
-      ]);
-      setStockData(s.data || []);
-      setCommodityData(co.data || []);
-    } catch (e) {
-      console.error('Market data fetch error:', e);
-      setStocksError(true);
-      setCommoditiesError(true);
-    } finally {
-      setStocksLoading(false);
-      setCommoditiesLoading(false);
-    }
-  }, [displayLimit]); // eslint-disable-line react-hooks/exhaustive-deps
+    await Promise.all([
+      fetchTopCrypto(displayLimit).then(coins => {
+        if (!coins?.length) throw new Error('No quotes');
+        setCryptoData(coins);
+        setLastUpdated(new Date());
+      }).catch(() => setCryptoError(true)).finally(() => setCryptoLoading(false)),
+      api.getStockData().then(res => setStockData(res.data || []))
+        .catch(() => setStocksError(true)).finally(() => setStocksLoading(false)),
+      api.getCommodityData().then(res => setCommodityData(res.data || []))
+        .catch(() => setCommoditiesError(true)).finally(() => setCommoditiesLoading(false)),
+    ]);
+  }, [displayLimit]);
 
   useEffect(() => {
-    if (user) { fetchMarketData(); const i = setInterval(fetchMarketData, 60000); return () => clearInterval(i); }
-  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!user) return;
+    fetchMarketData();
+    const timer = setInterval(() => { if (!document.hidden) fetchMarketData(); }, 60000);
+    return () => clearInterval(timer);
+  }, [user, fetchMarketData]);
 
+  // Stocks and commodities are filtered locally. Only crypto needs remote search.
   useEffect(() => {
-  if (!searchQuery.trim()) {
+    let current = true;
+    const query = searchQuery.trim();
     setSearchResults([]);
-    return;
-  }
-
-  const t = setTimeout(async () => {
+    setIsSearching(false);
+    if (!query || activeTab !== 'crypto') return;
     setIsSearching(true);
-    try {
-      if (activeTab === "crypto") {
-        // Browser-direct CoinGecko search (reliable, bypasses Worker rate-limit).
-        const { coins } = await searchCryptoDirect(searchQuery);
-        setSearchResults(coins || []);
-      } else if (activeTab === "stocks") {
-        const res = await api.searchStocks(searchQuery);
-        const data = await res.json();
-        setSearchResults([data]);
-      } else if (activeTab === "commodities") {
-        const res = await api.searchCommodities(searchQuery);
-        const data = await res.json();
-        setSearchResults([data]);
+    const timer = setTimeout(async () => {
+      try {
+        const { coins } = await searchCryptoDirect(query);
+        if (current) setSearchResults(coins || []);
+      } catch {
+        if (current) toast.error('Search unavailable. Please retry.');
+      } finally {
+        if (current) setIsSearching(false);
       }
-
-    } catch {}
-    finally {
-      setIsSearching(false);
-    }
-  }, 500);
-
-  return () => clearTimeout(t);
-}, [searchQuery, activeTab]);
+    }, 300);
+    return () => { current = false; clearTimeout(timer); };
+  }, [searchQuery, activeTab]);
 
   const fetchPrediction = async () => {
     setLoadingPrediction(true);
@@ -158,19 +129,19 @@ const Markets = () => {
           {isSearching && <div className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />}
         </div>
         {searchQuery && <Button variant="outline" size="sm" onClick={() => { setSearchQuery(''); setSearchResults([]); }}>Clear</Button>}
-        <Button variant="outline" size="sm" onClick={async () => { setRefreshing(true); await fetchMarketData(); setRefreshing(false); toast.success('Refreshed!'); }} disabled={refreshing} className="gap-1 ml-auto">
+        <Button variant="outline" size="sm" onClick={async () => { setRefreshing(true); await fetchMarketData(); setRefreshing(false); }} disabled={refreshing} className="gap-1 ml-auto">
           <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
         </Button>
         <Button size="sm" onClick={() => navigate('/portfolio')} className="gap-1">
           <BarChart3 className="w-4 h-4" /> My Portfolio
         </Button>
-        {lastUpdated && <span className="text-xs text-muted-foreground hidden lg:block">Updated: {lastUpdated.toLocaleTimeString()}</span>}
+        {lastUpdated && <span className="text-xs text-muted-foreground hidden lg:block">Crypto fetched {lastUpdated.toLocaleTimeString()}</span>}
       </div>
 
       <Tabs value={activeTab} onValueChange={v => { setActiveTab(v); setSearchQuery(''); setSearchResults([]); }} className="mb-6">
-        <TabsList className="glass">
+        <TabsList className="glass max-w-full overflow-x-auto justify-start">
           <TabsTrigger value="crypto" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"><Bitcoin className="w-4 h-4 mr-1" />Crypto</TabsTrigger>
-          <TabsTrigger value="stocks" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"><BarChart3 className="w-4 h-4 mr-1" />Indian Stocks</TabsTrigger>
+          <TabsTrigger value="stocks" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"><BarChart3 className="w-4 h-4 mr-1" />Stocks</TabsTrigger>
           <TabsTrigger value="commodities" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"><Zap className="w-4 h-4 mr-1" />Commodities</TabsTrigger>
           <TabsTrigger value="insights" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"><Network className="w-4 h-4 mr-1" />Insights</TabsTrigger>
         </TabsList>
@@ -218,17 +189,18 @@ const Markets = () => {
                           <p className="text-xl font-mono font-bold mb-1">₹{coin.current_price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
                         ) : <p className="text-xs text-muted-foreground mb-2">Loading...</p>}
                         {coin.price_usd != null && <p className="text-xs text-muted-foreground">${coin.price_usd.toLocaleString('en-US', { maximumFractionDigits: 4 })} USD</p>}
-                        {spark.length > 0 && <ResponsiveContainer width="100%" height={40}><LineChart data={spark}><Line type="monotone" dataKey="value" stroke={isUp ? '#10b981' : '#ef4444'} strokeWidth={1.5} dot={false} /></LineChart></ResponsiveContainer>}
+                        {coin.last_updated && <p className="text-xs text-muted-foreground">As of {new Date(coin.last_updated).toLocaleString()}</p>}
+                        {spark.length > 0 && <ResponsiveContainer width="100%" height={40}><LineChart data={spark}><Line isAnimationActive={false} type="monotone" dataKey="value" stroke={isUp ? '#10b981' : '#ef4444'} strokeWidth={1.5} dot={false} /></LineChart></ResponsiveContainer>}
                         <p className="text-xs text-muted-foreground text-center mt-2 flex items-center justify-center gap-1"><ExternalLink className="w-3 h-3" />Full chart</p>
                       </CardContent>
                     </Card>
                   );
                 })}
               </div>
-              {!searchQuery && cryptoData.length >= displayLimit && (
+              {!searchQuery && displayLimit < 100 && cryptoData.length >= displayLimit && (
                 <div className="mt-4 text-center">
-                  <Button onClick={async () => { setLoadingMore(true); try { const r = await fetchTopCrypto(displayLimit + 20); setCryptoData(r); setDisplayLimit(d => d + 20); } finally { setLoadingMore(false); } }} disabled={loadingMore}>
-                    {loadingMore ? 'Loading...' : 'Load More'}
+                  <Button onClick={() => setDisplayLimit(d => d + 20)} disabled={cryptoLoading}>
+                    {cryptoLoading ? 'Loading...' : 'Load More'}
                   </Button>
                 </div>
               )}
@@ -239,7 +211,7 @@ const Markets = () => {
         </TabsContent>
 
         <TabsContent value="stocks" className="mt-4">
-          {stocksLoading ? (
+          {stocksLoading && !stockData.length ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {Array.from({ length: 8 }).map((_, i) => (
                 <Card key={i} className="glass"><CardContent className="p-4 animate-pulse">
@@ -264,7 +236,8 @@ const Markets = () => {
                       <Badge value={stock.change_percent} />
                     </div>
                     <p className="text-xl font-mono font-bold mb-1">₹{stock.price?.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
-                    <p className={`text-sm font-mono ${stock.change >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>{stock.change >= 0 ? '+' : ''}₹{Math.abs(stock.change||0).toFixed(2)}</p>
+                    <p className={`text-sm font-mono ${stock.change >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>{stock.change >= 0 ? '+' : '−'}₹{Math.abs(stock.change||0).toFixed(2)}</p>
+                    {stock.quoted_at && <p className="text-xs text-muted-foreground">As of {new Date(stock.quoted_at).toLocaleString()}</p>}
                     <p className="text-xs text-muted-foreground text-center mt-3 flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />Click for AI analysis</p>
                   </CardContent>
                 </Card>
@@ -276,7 +249,7 @@ const Markets = () => {
         </TabsContent>
 
         <TabsContent value="commodities" className="mt-4">
-          {commoditiesLoading ? (
+          {commoditiesLoading && !commodityData.length ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {Array.from({ length: 8 }).map((_, i) => (
                 <Card key={i} className="glass"><CardContent className="p-4 animate-pulse">
@@ -302,7 +275,8 @@ const Markets = () => {
                     </div>
                     <p className="text-xl font-mono font-bold mb-1">₹{c.price?.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
                     {c.price_usd && <p className="text-xs text-muted-foreground">${c.price_usd} USD</p>}
-                    <p className={`text-sm font-mono mt-1 ${(c.change||0) >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>{(c.change||0) >= 0 ? '+' : ''}₹{Math.abs(c.change||0).toFixed(2)}</p>
+                    <p className={`text-sm font-mono mt-1 ${(c.change||0) >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>{(c.change||0) >= 0 ? '+' : '−'}₹{Math.abs(c.change||0).toFixed(2)}</p>
+                    {c.quoted_at && <p className="text-xs text-muted-foreground">As of {new Date(c.quoted_at).toLocaleString()}</p>}
                     <p className="text-xs text-muted-foreground text-center mt-3 flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />Click for AI analysis</p>
                   </CardContent>
                 </Card>

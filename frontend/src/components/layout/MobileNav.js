@@ -16,8 +16,8 @@ const MobileNav = () => {
   const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + '/');
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 border-t border-border/50 glass-strong z-50 md:hidden safe-bottom-nav">
-      <div className="flex justify-around items-center h-14 safe-bottom">
+    <nav className="fixed bottom-0 left-0 right-0 border-t border-border/50 glass-strong z-50 lg:hidden safe-bottom-nav">
+      <div className="flex justify-around items-center h-14">
         {navItems.map((item) => {
           const Icon = item.icon;
           return (

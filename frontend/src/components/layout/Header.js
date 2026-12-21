@@ -14,8 +14,8 @@ const Header = ({ title, onMenuClick }) => {
             onClick={onMenuClick}
             variant="ghost"
             size="icon"
-            className="md:hidden rounded-lg shrink-0"
-            data-testid="menu-button"
+            className="lg:hidden rounded-lg shrink-0"
+            aria-label="Open menu" data-testid="menu-button"
           >
             <Menu className="w-5 h-5" />
           </Button>
@@ -29,7 +29,7 @@ const Header = ({ title, onMenuClick }) => {
         variant="outline"
         size="icon"
         className="rounded-full shrink-0"
-        data-testid="theme-toggle-button"
+        aria-label="Toggle theme" data-testid="theme-toggle-button"
       >
         {theme === 'dark' ? (
           <Sun className="w-5 h-5" data-testid="sun-icon" />

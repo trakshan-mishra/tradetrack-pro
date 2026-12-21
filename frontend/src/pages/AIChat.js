@@ -129,7 +129,7 @@ export default function AIChat() {
       {/* ── Chat area ── */}
       <div
         className="flex flex-col"
-        style={{ height: 'calc(100vh - 220px)', minHeight: '400px' }}
+        style={{ height: 'calc(100dvh - 220px)', minHeight: '400px' }}
       >
         {/* Messages scroll area */}
         <div className="flex-1 overflow-y-auto pb-2 space-y-4 pr-1" style={{ scrollbarWidth: 'thin' }}>

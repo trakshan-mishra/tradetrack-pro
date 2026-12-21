@@ -57,12 +57,12 @@ tradetrack/
 - **Tailwind CSS** + shadcn/ui (Radix primitives)
 - **Recharts** for charts, **TradingView** widgets for advanced charts
 - **Binance WebSocket** for real-time crypto prices (browser-direct, free)
-- **Firebase Auth** (Google ID tokens + OTP session tokens)
+- **Firebase Auth** (Google and email/password)
 - Deployed to **Cloudflare Pages** (manual deploy via wrangler)
 
 ### Backend (Cloudflare Worker)
 - **Hono** framework on Cloudflare Workers
-- **D1** (SQLite) for users, transactions, sessions, OTP codes, AI chats
+- **D1** (SQLite) for users, transactions, AI chats
 - **Workers AI** binding (free tier, 10K neurons/day) as AI fallback
 - **Data sources:**
   - Crypto prices: CoinGecko → Kraken fallback (Binance blocks CF IPs with 403)
@@ -78,7 +78,7 @@ Browser → Binance WebSocket (real-time crypto prices, no polling)
 Browser → CoinGecko API (crypto metadata + sparklines)
 Browser → Cloudflare Worker → Yahoo Finance (stocks/commodities in INR)
 Browser → Cloudflare Worker → Gemini/Workers AI (AI analysis)
-Browser → Firebase Auth (Google ID tokens + OTP sessions)
+Browser → Firebase Auth (Firebase ID tokens)
 ```
 
 ### AI Fallback Chain
@@ -94,9 +94,8 @@ Errors are never shown to users — they see data or a graceful message.
 ### Frontend
 ```bash
 cd frontend
-yarn install
-cp .env.production .env.local  # sets REACT_APP_BACKEND_URL to Worker
-yarn start
+npm ci --legacy-peer-deps
+REACT_APP_BACKEND_URL=http://localhost:8787 npm start
 ```
 
 ### Worker
@@ -114,8 +113,6 @@ npx wrangler d1 execute tradetrack-db --remote --command "
 CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT, name TEXT, photo_url TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS transactions (transaction_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, type TEXT NOT NULL, amount REAL NOT NULL, category TEXT NOT NULL, description TEXT, date TEXT NOT NULL, receipt_url TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ai_chats (session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, messages TEXT NOT NULL, updated_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS otp_codes (user_id TEXT PRIMARY KEY, phone TEXT, email TEXT, name TEXT, code TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL);
 "
 
 npx wrangler dev
@@ -123,12 +120,35 @@ npx wrangler dev
 
 ---
 
+## Authentication and preview
+
+Use http://localhost:3000 for local sign-in. The Worker must allow that origin.
+Enable Google and Email/Password in the matching Firebase project. Phone sign-in is unavailable.
+
+Before rollout, review any legacy OTP accounts. The Worker stops issuing demo
+codes and accepting legacy sessions. Existing data stays in D1. Verify ownership
+independently and migrate records to the appropriate Firebase UID before retiring
+legacy access. Never link legacy records solely by matching an email or phone.
+The separate FastAPI prototype does not implement this Worker authentication flow.
+
+For a production build with a local Worker, run these commands from the repo root.
+
+```bash
+REACT_APP_BACKEND_URL=http://localhost:8787 npm --prefix frontend run build
+node preview.cjs
+```
+
+Open http://localhost:3000/demo to explore sample data. In another terminal
+run `npm ci`, `npx playwright install` and `npx playwright test tests/tradetrack.spec.ts`.
+Tests simulate Firebase and API responses. Verify Google and email login on
+the authorized deployment domain before release.
+
 ## Deployment
 
 ### Frontend (Cloudflare Pages)
 ```bash
 cd frontend
-yarn build
+REACT_APP_BACKEND_URL=https://tradetrack-api.trakshanmishra477.workers.dev npm run build
 npx wrangler pages deploy build --project-name tradetrack-pro --branch=main --commit-dirty=true
 ```
 
@@ -146,7 +166,7 @@ npx wrangler deploy
 |-------|-----------|
 | Frontend | React 19, Tailwind CSS, Radix UI, Recharts, TradingView, Binance WebSocket |
 | Backend | Cloudflare Workers, Hono, D1 (SQLite), Workers AI |
-| Auth | Firebase Auth (Google ID tokens + OTP sessions) |
+| Auth | Firebase Auth (Firebase ID tokens) |
 | AI | Gemini 2.5 Flash (multi-key) + Workers AI fallback |
 | Crypto Data | CoinGecko, Binance WS, Kraken |
 | Stock Data | Yahoo Finance (48 stocks) |
@@ -182,7 +202,7 @@ frontend/
 worker/
 ├── src/
 │   ├── index.ts                  # Hono app + CORS
-│   ├── auth.ts                   # Firebase JWT + session token auth
+│   ├── auth.ts                   # Firebase JWT authentication
 │   ├── env.ts                    # Type definitions
 │   ├── lib/
 │   │   ├── market.ts             # Crypto/Stocks/Commodities (48 stocks, 19 commodities)
@@ -193,7 +213,7 @@ worker/
 │   │   ├── polymarket.ts         # Prediction market sentiment
 │   │   └── duckduckgo.ts         # Web search for AI context
 │   └── routes/
-│       ├── auth.ts               # Google sync + OTP signup/verify
+│       ├── auth.ts               # Firebase profile sync and account lookup
 │       ├── markets.ts            # Crypto/Stocks/Commodities + predictions
 │       ├── transactions.ts       # CRUD + stats
 │       └── ai.ts                 # Chat + market search

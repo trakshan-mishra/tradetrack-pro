@@ -158,7 +158,7 @@ const CoinDetail = () => {
     // Auto-refresh price every 30s
     useEffect(() => {
         if (!user) return;
-        const i = setInterval(fetchCoin, 30000);
+        const i = setInterval(() => { if (!document.hidden) fetchCoin(); }, 30000);
         return () => clearInterval(i);
     }, [user, fetchCoin]);
 

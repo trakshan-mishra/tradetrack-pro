@@ -1,203 +1,76 @@
-import React, { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
+import { ArrowRight, Moon, Sun, TrendingUp, Wallet, ChartColumn, Receipt } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { ArrowRight, Sparkles, Shield, TrendingUp, Brain, Moon, Sun } from 'lucide-react';
 import { Button } from '../components/ui/button';
-import { motion } from 'framer-motion';
 
-const LandingPage = () => {
-  const navigate = useNavigate();
-  const { user, loading } = useAuth();
-  const { theme, toggleTheme } = useTheme();
-
-  useEffect(() => {
-    if (!loading && user) {
-      navigate('/dashboard');
-    }
-  }, [user, loading, navigate]);
-
-  const handleLogin = () => navigate('/sign-in');
-  const handleSignup = () => navigate('/sign-up');
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-      </div>
-    );
-  }
-
-  const features = [
-    {
-      icon: TrendingUp,
-      title: 'Smart Finance Tracking',
-      description: 'Track income, expenses, and investments with real-time insights and beautiful charts.',
-      link: '/sign-up'
-    },
-    {
-      icon: Brain,
-      title: 'AI Financial Q&A',
-      description: 'Ask AI about SIP, taxes, investments, insurance, retirement, and debt management.',
-      link: '/sign-up',
-      highlight: true
-    },
-    {
-      icon: Shield,
-      title: 'GST & Tax Management',
-      description: 'Manage invoices, calculate GST, and get tax summaries designed for Indian businesses.',
-      link: '/sign-up'
-    },
-    {
-      icon: Sparkles,
-      title: 'Market Intelligence',
-      description: 'Monitor crypto and stock markets with live data, trends, and analytics in one place.',
-      link: '/sign-up'
-    }
-  ];
-
-  return (
-    <div className="min-h-screen bg-background relative overflow-hidden">
-      <div className="bg-orb-1" />
-      <div className="bg-orb-2" />
-
-      {/* Header */}
-      <header className="relative z-10 border-b border-border glass-strong">
-        <div className="container mx-auto px-4 py-6 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
-              <span className="text-white font-bold text-xl">T</span>
-            </div>
-            <span className="text-2xl font-bold tracking-tight">TradeTrack Pro</span>
-          </div>
-          <div className="flex items-center gap-4">
-            <Button onClick={toggleTheme} variant="ghost" size="icon" className="rounded-full">
-              {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-            </Button>
-            <Button variant="outline" onClick={handleLogin} className="rounded-full px-6">
-              Sign In
-            </Button>
-            <Button onClick={handleSignup} className="rounded-full px-6">
-              Sign Up
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      {/* Hero */}
-      <section className="relative z-10 container mx-auto px-4 pt-20 pb-32">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className="max-w-4xl mx-auto text-center"
-        >
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass mb-8">
-            <Sparkles className="w-4 h-4 text-primary" />
-            <span className="text-sm font-medium">Powered by AI & Real-time Data</span>
-          </div>
-
-          <h1 className="text-5xl md:text-6xl lg:text-7xl font-extrabold tracking-tight mb-6">
-            Your All-in-One
-            <span className="block bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 bg-clip-text text-transparent">
-              Financial Command Center
-            </span>
-          </h1>
-
-          <p className="text-xl md:text-2xl text-muted-foreground mb-12 max-w-2xl mx-auto">
-            Track expenses, manage GST, analyze markets, and get AI-powered financial insights—all designed for Indian users.
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Button onClick={handleSignup} size="lg" className="rounded-full px-8 py-6 text-lg shadow-lg">
-              Get Started Free
-              <ArrowRight className="ml-2 w-5 h-5" />
-            </Button>
-            <Button variant="outline" size="lg" className="rounded-full px-8 py-6 text-lg glass-strong">
-              Learn More
-            </Button>
-          </div>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.2 }}
-          className="mt-20 max-w-6xl mx-auto"
-        >
-          <div className="rounded-3xl glass-strong p-2 shadow-2xl">
-            <img
-              src="https://images.unsplash.com/photo-1754738381739-5efb94a4525b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2OTV8MHwxfHNlYXJjaHw0fHxhYnN0cmFjdCUyMGdsYXNzbW9ycGhpc20lMjBnZW9tZXRyaWMlMjBzaGFwZXMlMjBuZW9uJTIwYmx1ZSUyMHB1cnBsZXxlbnwwfHx8fDE3NzQwMDU3OTN8MA&ixlib=rb-4.1.0&q=85"
-              alt="Dashboard Preview"
-              className="w-full h-auto rounded-2xl"
-            />
-          </div>
-        </motion.div>
-      </section>
-
-      {/* Features */}
-      <section className="relative z-10 py-20 bg-background/50 backdrop-blur-sm">
-        <div className="container mx-auto px-4">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-4">Everything You Need</h2>
-            <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-              Production-ready features built specifically for Indian users and businesses.
-            </p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {features.map((feature, index) => {
-              const Icon = feature.icon;
-              return (
-                <motion.div
-                  key={index}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: index * 0.1 }}
-                  viewport={{ once: true }}
-                  className={`p-6 rounded-2xl glass hover-lift cursor-pointer ${feature.highlight ? 'border-2 border-primary' : ''}`}
-                  onClick={() => navigate(feature.link)}
-                >
-                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center mb-4">
-                    <Icon className="w-6 h-6 text-white" />
-                  </div>
-                  {feature.highlight && (
-                    <div className="mb-2">
-                      <span className="text-xs font-bold px-2 py-1 rounded-full bg-primary text-primary-foreground">NEW</span>
-                    </div>
-                  )}
-                  <h3 className="text-xl font-bold mb-2">{feature.title}</h3>
-                  <p className="text-muted-foreground">{feature.description}</p>
-                </motion.div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="relative z-10 py-20">
-        <div className="container mx-auto px-4">
-          <div className="max-w-4xl mx-auto rounded-3xl glass-strong p-12 text-center">
-            <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-4">Ready to Take Control?</h2>
-            <p className="text-xl text-muted-foreground mb-8">
-              Join thousands of users managing their finances smarter with TradeTrack Pro.
-            </p>
-            <Button onClick={handleSignup} size="lg" className="rounded-full px-8 py-6 text-lg shadow-lg">
-              Start Free Today
-              <ArrowRight className="ml-2 w-5 h-5" />
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="relative z-10 border-t border-border py-8">
-        <div className="container mx-auto px-4 text-center text-muted-foreground">
-          <p>© 2026 TradeTrack Pro. Built for Indian users with ❤️</p>
-        </div>
-      </footer>
-    </div>
-  );
+const periods = {
+  Week: [12, 22, 18, 34, 25, 30, 42],
+  Month: [21, 30, 28, 42, 26, 21, 41, 26, 23, 51, 40, 32, 53, 48, 44, 64, 58, 67, 49, 46, 62, 55, 77, 71, 83, 69, 74, 88],
+  Year: [40, 26, 54, 36, 72, 60, 78, 57, 87, 69, 81, 96],
 };
 
-export default LandingPage;
+function Preview() {
+  const [period, setPeriod] = useState('Month');
+  const series = periods[period];
+  const points = series.map((v, i) => [i * 400 / (series.length - 1), 118 - v].join(',')).join(' ');
+  return (
+    <section aria-label="Example balance" className="rounded-3xl border border-white/15 bg-[#151a31] text-white shadow-2xl p-5 sm:p-8">
+      <div className="flex items-center justify-between text-sm text-indigo-100">
+        <span>Available balance</span><span className="text-xs border border-white/20 rounded-full px-3 py-1">Sample</span>
+      </div>
+      <p className="mt-2 text-3xl sm:text-4xl font-bold tracking-tight">₹44,800</p>
+      <div className="mt-4 flex gap-1">{Object.keys(periods).map(key =>
+        <button key={key} aria-pressed={key === period} onClick={() => setPeriod(key)}
+          className="rounded-full px-3 py-1.5 text-xs text-indigo-100 aria-pressed:bg-indigo-500/30">{key}</button>)}</div>
+      <svg viewBox="0 0 400 130" className="w-full my-4" role="img" aria-label={'Sample balance by ' + period.toLowerCase()}>
+        <defs><linearGradient id="area" x2="0" y2="1"><stop stopColor="#818cf8" stopOpacity=".5"/><stop offset="1" stopColor="#818cf8" stopOpacity="0"/></linearGradient></defs>
+        <path d="M0 30H400M0 70H400M0 110H400" stroke="#ffffff18" strokeDasharray="4 5"/>
+        <polygon points={'0,130 ' + points + ' 400,130'} fill="url(#area)"/>
+        <polyline points={points} fill="none" stroke="#a5b4fc" strokeWidth="3" strokeLinejoin="round"/>
+      </svg>
+      <div className="flex justify-between gap-2 border-t border-white/10 pt-5 text-sm text-slate-300">
+        <div>Monthly income<p className="text-lg font-bold text-emerald-300">+₹82,000</p></div>
+        <div>Monthly spend<p className="text-lg font-bold text-rose-300">−₹37,200</p></div>
+      </div>
+    </section>
+  );
+}
+
+export default function LandingPage() {
+  const { user } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  if (user) return <Navigate to="/dashboard" replace />;
+  return (
+    <div className="public-shell">
+      <header className="max-w-6xl mx-auto flex flex-wrap gap-2 items-center justify-between px-4 sm:px-8 py-5">
+        <Link to="/" className="flex items-center gap-2 font-bold sm:text-xl"><TrendingUp className="text-primary" />TradeTrack Pro</Link>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="icon" aria-label="Toggle theme" onClick={toggleTheme}>{theme === 'dark' ? <Sun /> : <Moon />}</Button>
+          <Button variant="outline" asChild className="rounded-full"><Link to="/sign-in">Sign in</Link></Button>
+        </div>
+      </header>
+      <main className="mx-auto max-w-6xl px-5 sm:px-8">
+        <div className="grid items-center gap-10 lg:grid-cols-2 py-10 sm:py-16 lg:py-24">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[.18em] text-muted-foreground">Personal finance · India</p>
+            <h1 className="mt-5 text-[clamp(2.4rem,6vw,4.6rem)] font-extrabold leading-[1.06] tracking-[-0.05em]">
+              Know where<br/>your money <span className="text-indigo-600 dark:text-indigo-400">goes.</span>
+            </h1>
+            <p className="mt-6 max-w-md text-lg text-muted-foreground">Track income and spending in rupees, review recent transactions and follow the markets from one dashboard.</p>
+            <div className="flex flex-wrap items-center gap-5 mt-8">
+              <Button asChild className="rounded-full h-12 px-6 bg-indigo-600 hover:bg-indigo-700 text-white"><Link to="/sign-up">Create account <ArrowRight /></Link></Button>
+              <Link to="/demo" className="inline-flex items-center text-sm font-semibold underline underline-offset-4">View demo</Link>
+            </div>
+          </div>
+          <Preview />
+        </div>
+        <section className="border-t grid sm:grid-cols-3 gap-8 py-10">
+          {[[Wallet, 'Cash flow', 'Compare earnings and expenses.'], [Receipt, 'Transactions', 'Find purchases by category.'], [ChartColumn, 'Markets', 'Check prices and daily changes.']].map(([Icon, title, copy]) =>
+            <div key={title}><Icon className="mb-3 text-primary" /><h2 className="font-bold">{title}</h2><p className="text-muted-foreground text-sm mt-1">{copy}</p></div>)}
+        </section>
+      </main>
+    </div>
+  );
+}

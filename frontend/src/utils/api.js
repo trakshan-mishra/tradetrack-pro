@@ -1,25 +1,19 @@
 import axios from 'axios';
+import { getAuthToken } from '../contexts/AuthContext';
 
 // Strip trailing slash so REACT_APP_BACKEND_URL=http://localhost:8000/ works fine
 const API_BASE = `${(process.env.REACT_APP_BACKEND_URL || 'http://localhost:8000').replace(/\/$/, '')}/api`;
 
-let _getToken = null;
-export const setTokenGetter = (fn) => { _getToken = fn; };
-
 const getHeaders = async () => {
-  if (_getToken) {
-    const token = await _getToken();
-    if (token) return { Authorization: `Bearer ${token}` };
-  }
-  return {};
+  const token = await getAuthToken();
+  if (!token) throw new Error('Sign in to continue');
+  return { Authorization: `Bearer ${token}` };
 };
 
 export const api = {
   // ── Auth ──────────────────────────────────────────────────────────────────
   getCurrentUser: async () =>
     axios.get(`${API_BASE}/auth/me`, { headers: await getHeaders() }),
-  logout: async () =>
-    axios.post(`${API_BASE}/auth/logout`, {}, { headers: await getHeaders() }),
 
   // ── Transactions ──────────────────────────────────────────────────────────
   getTransactions: async (filters = {}) =>

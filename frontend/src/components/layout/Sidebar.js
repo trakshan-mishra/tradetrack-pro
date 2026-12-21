@@ -30,14 +30,14 @@ const Sidebar = ({ open, onClose }) => {
       {/* Backdrop */}
       <div
         onClick={onClose}
-        className={`fixed inset-0 bg-black/50 backdrop-blur-sm z-40 transition-opacity duration-300 md:hidden ${
+        className={`fixed inset-0 bg-black/50 backdrop-blur-sm z-[55] transition-opacity duration-300 lg:hidden ${
           open ? 'opacity-100 visible' : 'opacity-0 invisible'
         }`}
       />
 
       {/* Sidebar */}
       <aside
-        className={`fixed left-0 top-0 h-screen w-64 bg-background/95 backdrop-blur-xl border-r border-border/50 z-50 transform transition-transform duration-300 ease-in-out md:translate-x-0 ${
+        className={`fixed left-0 top-0 h-screen dynamic-height w-64 bg-background/95 backdrop-blur-xl border-r border-border/50 z-[60] transform transition-transform duration-300 ease-in-out lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -50,7 +50,7 @@ const Sidebar = ({ open, onClose }) => {
               </div>
               <span className="font-bold text-xl">TradeTrack<span className="text-primary">Pro</span></span>
             </div>
-            <button onClick={onClose} className="md:hidden p-1.5 rounded-lg hover:bg-accent transition-colors">
+            <button aria-label="Close menu" onClick={onClose} className="lg:hidden p-1.5 rounded-lg hover:bg-accent transition-colors">
               <X className="w-5 h-5 text-muted-foreground" />
             </button>
           </div>

@@ -124,11 +124,6 @@ html {
     font-size: 16px;
   }
 
-  /* Smaller grid gaps on mobile */
-  .grid {
-    gap: 0.75rem;
-  }
-
   /* Tabs scroll horizontally on mobile */
   [role="tablist"] {
     overflow-x: auto;
@@ -163,4 +158,20 @@ html {
     background: hsl(var(--muted));
     border-radius: 3px;
   }
+}
+.public-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at 85% 25%, #6366f122, transparent 55%);
+}
+.dynamic-height { height: 100dvh; }
+.app-content { overflow-wrap: anywhere; }
+@media (max-width: 1023px) {
+  .app-content { padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
+  .glass, .glass-strong { backdrop-filter: none; background: hsl(var(--card)); }
+  .bg-orb-1, .bg-orb-2 { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

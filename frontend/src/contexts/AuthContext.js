@@ -1,94 +1,67 @@
-// src/contexts/AuthContext.js
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { auth, googleProvider } from '../utils/firebase';
-import { onAuthStateChanged, signInWithPopup, signOut as firebaseSignOut } from 'firebase/auth';
-import axios from 'axios';
-
-const API_BASE = `${(process.env.REACT_APP_BACKEND_URL || 'http://localhost:8000').replace(/\/$/, '')}/api`;
+import React, { createContext, useContext, useEffect, useState } from 'react';
 
 const AuthContext = createContext(null);
+const backend = (process.env.REACT_APP_BACKEND_URL || 'http://localhost:8000').replace(/\/$/, '');
 
-export const AuthProvider = ({ children }) => {
-  const [user, setUser]       = useState(null);
-  const [loading, setLoading] = useState(true);
+export async function getAuthToken() {
+  const { auth } = await import('../utils/firebase');
+  return auth.currentUser?.getIdToken() ?? null;
+}
+
+async function logout() {
+  const { auth } = await import('../utils/firebase');
+  await auth.signOut();
+}
+
+export function AuthProvider({ children }) {
+  const [state, setState] = useState({ loading: true, user: null });
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser) {
-        // ── Google login: sync with Worker using Firebase ID token ─────────
-        try {
-          const idToken = await firebaseUser.getIdToken();
-          await axios.post(`${API_BASE}/auth/sync`, {}, {
-            headers: { Authorization: `Bearer ${idToken}` },
-          });
-        } catch (err) {
-          console.warn('Auth sync failed (non-fatal):', err?.response?.status);
-        }
-        setUser({
-          id: firebaseUser.uid,
-          email: firebaseUser.email || '',
-          name: firebaseUser.displayName || 'User',
-          picture: firebaseUser.photoURL || null,
-          auth_method: 'google',
-        });
-      } else {
-        // ── No Firebase user — check for OTP session token ──────────────────
-        const sessionToken = localStorage.getItem('session_token');
-        if (sessionToken) {
-          try {
-            const res = await axios.get(`${API_BASE}/auth/me`, {
-              headers: { Authorization: `Bearer ${sessionToken}` },
-            });
-            setUser(res.data);
-          } catch {
-            localStorage.removeItem('session_token');
-            setUser(null);
-          }
-        } else {
-          setUser(null);
-        }
-      }
-      setLoading(false);
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // Returns Firebase ID token (Google) or session token (OTP)
-  const getAuthToken = useCallback(async () => {
-    // Google users: get fresh Firebase ID token
-    if (auth.currentUser) {
-      try { return await auth.currentUser.getIdToken(); } catch {}
-    }
-    // OTP users: return stored session token
-    return localStorage.getItem('session_token') || null;
-  }, []);
-
-  const signInWithGoogle = async () => {
-    const result = await signInWithPopup(auth, googleProvider);
-    return result;
-  };
-
-  // Called after OTP verify — store session token
-  const login = (sessionToken, userData) => {
-    localStorage.setItem('session_token', sessionToken);
-    setUser(userData);
-  };
-
-  const logout = async () => {
-    try { await firebaseSignOut(auth); } catch {}
+    let disposed = false;
+    let unsubscribe;
+    let request;
     localStorage.removeItem('session_token');
-    setUser(null);
-  };
+    import('../utils/firebase').then(({ auth }) => {
+      if (disposed) return;
+      unsubscribe = auth.onAuthStateChanged(async account => {
+        request?.abort();
+        if (!account) {
+          setState({ loading: false, user: null });
+          return;
+        }
+        setState({ loading: true, user: null });
+        const controller = new AbortController();
+        request = controller;
+        const { signal } = controller;
+        const timer = setTimeout(() => controller.abort('timeout'), 12000);
+        try {
+          const token = await account.getIdToken();
+          const response = await fetch(backend + '/api/auth/sync', {
+            method: 'POST', headers: { Authorization: 'Bearer ' + token }, signal,
+          });
+          if (!response.ok) throw new Error();
+          const { user } = await response.json();
+          if (!user?.id || user.id !== account.uid) throw new Error();
+          if (!signal.aborted) setState({ loading: false, user: { ...user, picture: user.photo_url } });
+        } catch {
+          if (!disposed && (!signal.aborted || signal.reason === 'timeout') && auth.currentUser === account) {
+            setState({ loading: false, user: null, error: 'Could not connect to your account. Check your connection and retry.' });
+          }
+        } finally {
+          clearTimeout(timer);
+        }
+      });
+    }).catch(() => {
+      if (!disposed) setState({ loading: false, user: null, error: 'Sign-in could not load. Refresh to retry.' });
+    });
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+      request?.abort();
+    };
+  }, []);
 
-  return (
-    <AuthContext.Provider value={{ user, loading, login, logout, getAuthToken, signInWithGoogle }}>
-      {children}
-    </AuthContext.Provider>
-  );
-};
+  return <AuthContext.Provider value={{ ...state, logout, getAuthToken }}>{children}</AuthContext.Provider>;
+}
 
-export const useAuth = () => {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
-  return ctx;
-};
+export const useAuth = () => useContext(AuthContext);

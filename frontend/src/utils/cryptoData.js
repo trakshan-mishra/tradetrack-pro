@@ -18,7 +18,7 @@ let _fx = { rate: null, ts: 0 };
 export async function getUsdInr() {
   if (_fx.rate && Date.now() - _fx.ts < 10 * 60 * 1000) return _fx.rate;
   try {
-    const res = await fetch(FX_URL);
+    const res = await fetch(FX_URL, { signal: AbortSignal.timeout(4000) });
     if (res.ok) {
       const rate = (await res.json())?.rates?.INR;
       if (rate && rate > 0) { _fx = { rate, ts: Date.now() }; return rate; }
@@ -40,7 +40,7 @@ const TOP_META = {
   TRX:   { id: 'tron',         name: 'TRON',        image: 'https://coin-images.coingecko.com/coins/images/1094/large/tron-logo.png' },
   LINK:  { id: 'chainlink',    name: 'Chainlink',   image: 'https://coin-images.coingecko.com/coins/images/877/large/chainlink-new-logo.png' },
   DOT:   { id: 'polkadot',     name: 'Polkadot',    image: 'https://coin-images.coingecko.com/coins/images/12171/large/polkadot.png' },
-  MATIC: { id: 'matic-network', name: 'Polygon',    image: 'https://coin-images.coingecko.com/coins/images/4713/large/polygon.png' },
+  POL: { id: 'polygon-ecosystem-token', name: 'Polygon',    image: 'https://coin-images.coingecko.com/coins/images/4713/large/polygon.png' },
   LTC:   { id: 'litecoin',     name: 'Litecoin',    image: 'https://coin-images.coingecko.com/coins/images/2/large/litecoin.png' },
   SHIB:  { id: 'shiba-inu',    name: 'Shiba Inu',   image: 'https://coin-images.coingecko.com/coins/images/11939/large/shiba.png' },
   UNI:   { id: 'uniswap',      name: 'Uniswap',     image: 'https://coin-images.coingecko.com/coins/images/12504/large/uni.jpg' },
@@ -51,7 +51,7 @@ const FALLBACK_SYMBOLS = Object.keys(TOP_META);
 async function fetchFromBinance(limit, rate) {
   const syms = FALLBACK_SYMBOLS.slice(0, Math.min(limit, FALLBACK_SYMBOLS.length));
   const param = encodeURIComponent(JSON.stringify(syms.map(s => `${s}USDT`)));
-  const res = await fetch(`${BINANCE_TICKER}?symbols=${param}`);
+  const res = await fetch(`${BINANCE_TICKER}?symbols=${param}`, { signal: AbortSignal.timeout(6000) });
   if (!res.ok) throw new Error(`Binance ${res.status}`);
   const rows = await res.json();
   return rows.map(row => {
@@ -78,14 +78,15 @@ async function fetchFromBinance(limit, rate) {
 }
 
 // Returns an array of top cryptocurrencies (price in INR), or throws if all sources fail.
-export async function fetchTopCrypto(limit = 20) {
-  const rate = await getUsdInr();
+export async function fetchTopCrypto(limit = 20, sparkline = true) {
+  const rateRequest = getUsdInr();
   try {
-    const res = await fetch(`${COINGECKO_MARKETS}?vs_currency=inr&order=market_cap_desc&per_page=${Math.min(limit, 100)}&page=1&sparkline=true&price_change_percentage=24h,7d`);
+    const res = await fetch(`${COINGECKO_MARKETS}?vs_currency=inr&order=market_cap_desc&per_page=${Math.min(limit, 100)}&page=1&sparkline=${sparkline}&price_change_percentage=24h,7d`, { signal: AbortSignal.timeout(6000) });
     if (res.ok) {
       const data = await res.json();
       // Reject zero/mock payloads (CoinGecko returning empty on rate-limit)
       if (Array.isArray(data) && data.length && (data[0].current_price || 0) > 0) {
+        const rate = await rateRequest;
         return data.map(c => ({
           ...c,
           price_usd: c.current_price ? c.current_price / rate : null,
@@ -95,7 +96,15 @@ export async function fetchTopCrypto(limit = 20) {
       }
     }
   } catch { /* try fallback */ }
-  return fetchFromBinance(limit, rate);
+  try {
+    const base = (process.env.REACT_APP_BACKEND_URL || 'http://localhost:8000').replace(/\/$/, '');
+    const response = await fetch(`${base}/api/markets/crypto?limit=${limit}`, { signal: AbortSignal.timeout(6000) });
+    if (response.ok) {
+      const quotes = (await response.json()).filter(coin => coin.current_price > 0);
+      if (quotes.length) return quotes;
+    }
+  } catch { /* try exchange data */ }
+  return fetchFromBinance(limit, await rateRequest);
 }
 
 // Browser-direct crypto search (CoinGecko). Returns { coins: [...] } shaped like the API.
@@ -108,7 +117,7 @@ export async function searchCrypto(query) {
     const coins = (await sres.json()).coins?.slice(0, 8) || [];
     if (!coins.length) return { coins: [] };
     const ids = coins.map(c => c.id).join(',');
-    const pres = await fetch(`${COINGECKO_MARKETS}?vs_currency=inr&ids=${ids}&order=market_cap_desc&sparkline=true&price_change_percentage=24h,7d`);
+    const pres = await fetch(`${COINGECKO_MARKETS}?vs_currency=inr&ids=${ids}&order=market_cap_desc&sparkline=true&price_change_percentage=24h,7d`, { signal: AbortSignal.timeout(6000) });
     if (!pres.ok) return { coins };
     const data = await pres.json();
     return { coins: data.map(c => ({ ...c, price_usd: c.current_price ? c.current_price / rate : null, _source: 'coingecko' })) };

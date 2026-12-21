@@ -1,9 +1,9 @@
 // src/App.js
-import React, { Suspense, lazy, useEffect } from "react";
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import React, { Suspense, lazy } from "react";
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { Toaster } from './components/ui/sonner';
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import './App.css';
 
 // Lazy-load all pages — only loads what's needed (reduces initial bundle from 1.6MB)
@@ -29,6 +29,14 @@ const Loading = () => (
   </div>
 );
 
+function ProtectedRoutes() {
+  const { loading, user } = useAuth();
+  const location = useLocation();
+  if (loading) return <Loading />;
+  if (!user) return <Navigate to="/sign-in" replace state={{ from: location }} />;
+  return <Outlet key={user.id} />;
+}
+
 function App() {
   return (
     <AuthProvider>
@@ -41,19 +49,23 @@ function App() {
                 <Route path="/sign-in" element={<SignupLogin />} />
                 <Route path="/sign-up" element={<SignupLogin />} />
 
-                <Route path="/dashboard" element={<Dashboard />} />
-                <Route path="/transactions" element={<Transactions />} />
-                <Route path="/ai-chat" element={<AIChat />} />
-                <Route path="/scanner" element={<Scanner />} />
-                <Route path="/trading" element={<TradingDashboard />} />
-                <Route path="/invoices" element={<Invoices />} />
-                <Route path="/tax" element={<TaxSummary />} />
-                <Route path="/markets" element={<Markets />} />
-                <Route path="/discover" element={<Discover />} />
-                <Route path="/markets/coin/:coinId" element={<CoinDetail />} />
-                <Route path="/markets/asset/:symbol" element={<AssetDetail />} />
-                <Route path="/portfolio" element={<Portfolio />} />
-                <Route path="/settings" element={<Settings />} />
+                <Route path="/demo" element={<Dashboard key="demo" demo />} />
+                <Route element={<ProtectedRoutes />}>
+                  <Route path="/dashboard" element={<Dashboard />} />
+                  <Route path="/transactions" element={<Transactions />} />
+                  <Route path="/ai-chat" element={<AIChat />} />
+                  <Route path="/scanner" element={<Scanner />} />
+                  <Route path="/trading" element={<TradingDashboard />} />
+                  <Route path="/invoices" element={<Invoices />} />
+                  <Route path="/tax" element={<TaxSummary />} />
+                  <Route path="/markets" element={<Markets />} />
+                  <Route path="/discover" element={<Discover />} />
+                  <Route path="/markets/coin/:coinId" element={<CoinDetail />} />
+                  <Route path="/markets/asset/:symbol" element={<AssetDetail />} />
+                  <Route path="/portfolio" element={<Portfolio />} />
+                  <Route path="/settings" element={<Settings />} />
+                </Route>
+                <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Suspense>
 

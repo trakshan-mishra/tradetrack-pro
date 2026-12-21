@@ -1,7 +1,7 @@
 // src/utils/firebase.js
 
 import { initializeApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider } from "firebase/auth";
+import { getAuth, GoogleAuthProvider, connectAuthEmulator } from "firebase/auth";
 
 // Firebase config — values read from .env, with hardcoded fallbacks for local dev.
 // These are PUBLIC client-side keys (safe to commit).
@@ -20,6 +20,11 @@ const app = initializeApp(firebaseConfig);
 
 // Auth setup
 export const auth = getAuth(app);
+// Use the local Firebase suite only for the isolated demo project.
+if (process.env.REACT_APP_FIREBASE_PROJECT_ID === 'demo-tradetrack' &&
+    ['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099');
+}
 export const googleProvider = new GoogleAuthProvider();
 
 // Force account selection every time

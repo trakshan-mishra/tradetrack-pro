@@ -10,10 +10,12 @@ transactionRoutes.get('/', async (c) => {
   const type = c.req.query('type');
   const category = c.req.query('category');
   let sql = 'SELECT transaction_id, user_id, type, amount, category, description, date, receipt_url, created_at FROM transactions WHERE user_id = ?';
-  const params: string[] = [user.id];
+  const params: (string | number)[] = [user.id];
   if (type) { sql += ' AND type = ?'; params.push(type); }
   if (category) { sql += ' AND category = ?'; params.push(category); }
-  sql += ' ORDER BY created_at DESC LIMIT 1000';
+  const limit = Number(c.req.query('limit'));
+  sql += ' ORDER BY created_at DESC LIMIT ?';
+  params.push(Number.isInteger(limit) && limit > 0 ? Math.min(limit, 1000) : 1000);
   const { results } = await c.env.DB.prepare(sql).bind(...params).all();
   return c.json(results);
 });
@@ -21,6 +23,11 @@ transactionRoutes.get('/', async (c) => {
 transactionRoutes.post('/', async (c) => {
   const user = c.get('user');
   const body = await c.req.json();
+  if (!['income', 'expense'].includes(body.type) || !Number.isFinite(body.amount) ||
+      body.amount <= 0 || typeof body.category !== 'string' || !body.category.trim() ||
+      typeof body.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.date)) {
+    return c.json({ detail: 'Invalid transaction' }, 400);
+  }
   const transactionId = `txn_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
   const createdAt = new Date().toISOString();
   await c.env.DB.prepare(
@@ -40,20 +47,28 @@ transactionRoutes.delete('/:id', async (c) => {
 
 transactionRoutes.get('/stats', async (c) => {
   const user = c.get('user');
-  const row = await c.env.DB.prepare(
-    `SELECT
-       COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS total_income,
-       COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS total_expense,
-       COUNT(*) AS transaction_count
-     FROM transactions WHERE user_id = ?`,
-  ).bind(user.id).first();
-  const totalIncome = (row?.total_income as number) ?? 0;
-  const totalExpense = (row?.total_expense as number) ?? 0;
+  const { results } = await c.env.DB.prepare(
+    `SELECT category, type, SUM(ROUND(amount * 100)) AS paise, COUNT(*) AS entries
+     FROM transactions WHERE user_id = ? GROUP BY category, type`,
+  ).bind(user.id).all<{ category: string; type: string; paise: number; entries: number }>();
+  let income = 0;
+  let expense = 0;
+  let count = 0;
+  const categories: Record<string, { expense: number }> = Object.create(null);
+  for (const row of results) {
+    count += row.entries;
+    if (row.type === 'income') income += row.paise;
+    if (row.type === 'expense') {
+      expense += row.paise;
+      categories[row.category] = { expense: row.paise / 100 };
+    }
+  }
   return c.json({
-    total_income: totalIncome,
-    total_expense: totalExpense,
-    balance: totalIncome - totalExpense,
-    transaction_count: (row?.transaction_count as number) ?? 0,
+    total_income: income / 100,
+    total_expense: expense / 100,
+    balance: (income - expense) / 100,
+    transaction_count: count,
+    category_breakdown: categories,
   });
 });
 

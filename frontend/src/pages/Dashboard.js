@@ -1,53 +1,46 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import AppLayout from '../components/layout/AppLayout';
 import { api } from '../utils/api';
 import { fetchTopCrypto } from '../utils/cryptoData';
-import { useCryptoWebSocket } from '../hooks/useCryptoWebSocket';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
-import { ArrowUp, ArrowDown, Wallet, TrendingUp, Receipt, RefreshCw, WifiOff, Radio } from 'lucide-react';
-import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { ArrowUp, ArrowDown, Wallet, TrendingUp, Receipt, RefreshCw, WifiOff } from 'lucide-react';
+import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { motion } from 'framer-motion';
 
-const Dashboard = () => {
+const sampleTransactions = [
+  { date: '12 May', category: 'Food', description: 'Groceries', amount: 3200, type: 'expense' },
+  { date: '09 May', category: 'Travel', description: 'Train tickets', amount: 4000, type: 'expense' },
+  { date: '02 May', category: 'Housing', description: 'Rent', amount: 30000, type: 'expense' },
+  { date: '01 May', category: 'Salary', amount: 82000, type: 'income' },
+];
+const sampleStats = {
+  balance: 44800, total_income: 82000, total_expense: 37200, transaction_count: 4,
+  category_breakdown: { Food: { expense: 3200 }, Travel: { expense: 4000 }, Housing: { expense: 30000 } },
+};
+
+const Dashboard = ({ demo = false }) => {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
-  const [stats, setStats] = useState(null);
-  const [transactions, setTransactions] = useState([]);
+  const [failed, setFailed] = useState(false);
+  const [stats, setStats] = useState(demo ? sampleStats : null);
+  const [transactions, setTransactions] = useState(demo ? sampleTransactions : []);
   const [cryptoData, setCryptoData] = useState([]);
   const [cryptoLoading, setCryptoLoading] = useState(true);
   const [cryptoError, setCryptoError] = useState(false);
   const [cryptoUpdated, setCryptoUpdated] = useState(null);
 
-  // Live WebSocket prices for displayed coins
-  const wsSymbols = useMemo(() => cryptoData.slice(0, 5).map(c => c.symbol).filter(Boolean), [cryptoData]);
-  const { prices: livePrices, connected: wsConnected } = useCryptoWebSocket(wsSymbols);
-
 useEffect(() => {
-  if (loading) return;
-
-  const timeout = setTimeout(() => {
-    if (!user) {
-      navigate('/sign-in');
-    }
-  }, 500);
-
-  return () => clearTimeout(timeout);
-}, [user, loading, navigate]);
-
-useEffect(() => {
-  if (user) {
-    fetchDashboardData();
-    fetchCrypto();
-  }
-}, [user]);
+  if (!demo && user) fetchDashboardData();
+  if (demo || user) fetchCrypto();
+}, [user, demo]);
 
 const fetchCrypto = async () => {
   setCryptoLoading(true);
   setCryptoError(false);
   try {
-    const data = await fetchTopCrypto(5);
+    const data = await fetchTopCrypto(5, false);
     if (data?.length && data[0].current_price > 0) {
       setCryptoData(data);
       setCryptoUpdated(new Date());
@@ -66,16 +59,18 @@ const fetchDashboardData = async () => {
   try {
     const [statsRes, transactionsRes] = await Promise.all([
       api.getTransactionStats(),
-      api.getTransactions(),
+      api.getTransactions({ limit: 5 }),
     ]);
+    setFailed(false);
     setStats(statsRes.data);
     setTransactions(transactionsRes.data.slice(0, 5));
   } catch (error) {
+    setFailed(true);
     console.error('Dashboard data fetch error:', error);
   }
 };
 
-  if (loading) {
+  if (loading && !demo) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary" data-testid="dashboard-loading"></div>
@@ -123,10 +118,15 @@ const fetchDashboardData = async () => {
   const COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#f43f5e', '#f97316'];
 
   return (
-    <AppLayout title="Dashboard">
+    <AppLayout title={demo ? 'Sample dashboard' : 'Dashboard'}>
+      {demo && <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-4 text-sm">
+        <p>Sample transactions only. Sign in to use your own data.</p>
+        <button className="underline font-semibold" onClick={() => navigate(user ? '/dashboard' : '/sign-in')}>{user ? 'My dashboard' : 'Sign in'}</button>
+      </div>}
 
+      {failed && <p role="alert" className="mb-4">Could not load transactions. <button className="underline" onClick={fetchDashboardData}>Retry</button></p>}
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
         {statsCards.map((stat, index) => {
           const Icon = stat.icon;
           return (
@@ -144,8 +144,8 @@ const fetchDashboardData = async () => {
                     </div>
                   </div>
                   <p className="text-sm text-muted-foreground mb-1">{stat.title}</p>
-                  <p className="text-3xl font-bold font-mono tracking-tight" data-testid={`stat-value-${index}`}>
-                    {stat.isCurrency === false ? stat.value : `₹${stat?.value?.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+                  <p className="text-2xl [overflow-wrap:anywhere] font-bold font-mono tracking-tight" data-testid={`stat-value-${index}`}>
+                    {!stats ? "—" : stat.isCurrency === false ? stat.value : `₹${stat?.value?.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`}
                   </p>
                 </CardContent>
               </Card>
@@ -170,7 +170,7 @@ const fetchDashboardData = async () => {
                       cx="50%"
                       cy="50%"
                       labelLine={false}
-                      label={({ name, percent }) => `${name} ${((percent ?? 0) * 100).toFixed(0)}%`}
+                      label={false}
                       outerRadius={80}
                       fill="#8884d8"
                       dataKey="value"
@@ -179,7 +179,7 @@ const fetchDashboardData = async () => {
                         <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                       ))}
                     </Pie>
-                    <Tooltip />
+                    <Tooltip /><Legend />
                   </PieChart>
                 </ResponsiveContainer>
               ) : (
@@ -201,7 +201,7 @@ const fetchDashboardData = async () => {
               {transactions.length > 0 ? (
                 <div className="space-y-4">
                   {transactions.map((txn, index) => (
-                    <div key={index} className="flex items-center justify-between p-3 rounded-xl hover:bg-accent/50 transition-colors" data-testid={`transaction-item-${index}`}>
+                    <div key={index} className="flex flex-wrap gap-2 items-center justify-between p-2 rounded-xl hover:bg-accent/50 transition-colors" data-testid={`transaction-item-${index}`}>
                       <div className="flex items-center gap-3">
                         <div className={`p-2 rounded-lg ${txn.type === 'income' ? 'bg-emerald-500/10' : 'bg-rose-500/10'}`}>
                           {txn.type === 'income' ? (
@@ -243,7 +243,7 @@ const fetchDashboardData = async () => {
       <Card className="glass mb-8" data-testid="crypto-prices-card">
         <CardHeader>
           <CardTitle className="flex items-center justify-between flex-wrap gap-2">
-            <span className="flex items-center gap-2">
+            <span className="flex items-center gap-2 text-lg sm:text-xl">
               <TrendingUp className="w-5 h-5" />
               Top Cryptocurrencies
             </span>
@@ -251,7 +251,7 @@ const fetchDashboardData = async () => {
               {cryptoUpdated && !cryptoLoading && !cryptoError && (
                 <span className="flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  Live · {cryptoUpdated.toLocaleTimeString()}
+                  Fetched · {cryptoUpdated.toLocaleTimeString()}
                 </span>
               )}
               <button onClick={fetchCrypto} disabled={cryptoLoading} className="flex items-center gap-1 hover:text-primary transition-colors disabled:opacity-50">
@@ -263,7 +263,7 @@ const fetchDashboardData = async () => {
         </CardHeader>
         <CardContent>
           {cryptoLoading ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-4">
               {Array.from({ length: 5 }).map((_, i) => (
                 <div key={i} className="p-4 rounded-xl glass-strong animate-pulse">
                   <div className="flex items-center gap-2 mb-3">
@@ -285,7 +285,7 @@ const fetchDashboardData = async () => {
               <button onClick={fetchCrypto} className="text-primary hover:underline">Retry now</button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-4">
               {cryptoData.map((coin, index) => (
                 <div key={coin.id || index} className="p-4 rounded-xl glass-strong" data-testid={`crypto-card-${index}`}>
                   <div className="flex items-center gap-2 mb-2">
@@ -295,7 +295,7 @@ const fetchDashboardData = async () => {
                       <p className="text-xs text-muted-foreground">{coin.name}</p>
                     </div>
                   </div>
-                  <p className="text-xl font-mono font-bold mb-1">
+                  <p className="text-lg [overflow-wrap:anywhere] font-mono font-bold mb-1">
                     ₹{(coin?.current_price ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                   </p>
                   {coin.price_usd != null && (

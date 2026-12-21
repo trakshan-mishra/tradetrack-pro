@@ -55,9 +55,8 @@ const Transactions = () => {
     e.preventDefault();
     if (!formData.category) { toast.error('Please select a category'); return; }
     try {
-      const response = await api.createTransaction({ ...formData, amount: parseFloat(formData.amount) });
+      await api.createTransaction({ ...formData, amount: parseFloat(formData.amount) });
       toast.success('Transaction added!');
-      try { await api.sendTransactionAlert(response.data.transaction_id); } catch {}
       setIsAddModalOpen(false);
       setFormData({ type: 'expense', amount: '', category: '', description: '', date: new Date().toISOString().split('T')[0] });
       fetchTransactions();
@@ -104,7 +103,7 @@ const Transactions = () => {
               <div className={`p-3 rounded-xl bg-${color}-500/10`}><Icon className={`w-5 h-5 text-${color}-500`} /></div>
               <div>
                 <p className="text-sm text-muted-foreground">{label}</p>
-                <p className={`text-xl font-mono font-bold text-${color}-500`}>₹{Math.abs(val).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
+                <p className={`text-xl font-mono font-bold text-${color}-500`}>₹{val.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
               </div>
             </CardContent>
           </Card>
@@ -140,7 +139,7 @@ const Transactions = () => {
                   </NativeSelect>
                 </div>
                 <div><Label>Amount (₹)</Label>
-                  <Input type="number" placeholder="0.00" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} required />
+                  <Input type="number" min="0.01" step="0.01" placeholder="0.00" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} required />
                 </div>
                 <div><Label>Category</Label>
                   <NativeSelect value={formData.category} onChange={(v) => setFormData({ ...formData, category: v })}>
